@@ -1,0 +1,7 @@
+# nooit committen
+secrets.yaml
+.esphome/
+build/
+*.bin
+__pycache__/
+.DS_Store

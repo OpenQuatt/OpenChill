@@ -1,0 +1,991 @@
+# chill-controller — OpenQuatt-compatibele Chill-controller ("smart slave")
+# =============================================================================
+# Stuurt een Quatt Chill aan via RS485/Modbus RTU en werkt samen met OpenQuatt
+# over het lokale netwerk (OpenQuatt chill-link, UDP; Home Assistant blijft kunnen).
+#
+# Rol in de keten:   OpenQuatt (master) ──LAN──► DEZE controller (slimme slave)
+#                                                    │ RS485 (115200 8E1, slave 2)
+#                                                    ▼  Chill control board (XinC-1791)
+#
+# De zware regeling (compressor/EEV/fan/hysterese/beveiligingen/timers) zit op het
+# Chill control board. Deze controller stuurt alleen setpoints + leest telemetrie,
+# met een lokale FAIL-SAFE: gekoppeld aan OpenQuatt -> uit zodra OpenQuatt 30 s zwijgt;
+# zonder OpenQuatt -> uit als Home Assistant langer dan watchdog_timeout weg is.
+#
+# Koppelen met OpenQuatt: OpenQuatt vindt deze controller vanzelf (Instellingen -> Chill).
+# De koppelcode staat op de webpagina van deze controller ("Koppelcode (OpenQuatt)");
+# die wordt per apparaat eenmalig gegenereerd en in flash bewaard.
+#
+# Hardware: elke ESP32 + een RS485-transceiver (bv. MAX3485, 3V3) op de UART-pinnen;
+# te voeden uit de 12V van de Chill-bus (COM_L1) via een 12V->3V3 buck.
+# Testen kan nu al op een OpenQuatt-HCQ via poort MODBUS1 (default-pinnen hieronder).
+#
+# Protocol: Modbus RTU, 115200 8E1, slave-ID 2, zoals gemeten op een eigen Chill.
+# Registermap + hoe het is afgeleid: zie docs/chill-modbus-protocol.md.
+
+substitutions:
+  name: chill-controller
+  # RS485-pinnen (default = HCQ MODBUS1, zodat je nu al kunt testen; pas aan voor je eigen board)
+  rs485_tx_pin: "GPIO40"
+  rs485_rx_pin: "GPIO42"
+  rs485_de_pin: "GPIO41"
+  modbus_address: "0x02"
+  poll_interval: "5s"
+  # Fail-safe: zet de Chill uit als de master (HA/OpenQuatt) langer dan dit weg is.
+  watchdog_timeout: "150s"
+  # Naam zoals OpenQuatt hem in de lijst met gevonden controllers toont; de firmware zet er
+  # hetzelfde MAC-achtervoegsel achter als de hostname (bv. "Chill a1b2c3"). Max 17 tekens.
+  link_name: "Chill"
+  # Leeg = per apparaat een gegenereerde code (aanbevolen); of zet hier een vaste code.
+  pairing_code: ""
+  # Status-leds (default = HCQ: geel/oranje GPIO1, rood GPIO2; pas aan voor je eigen board).
+  status_led_red_pin: "GPIO2"
+  status_led_orange_pin: "GPIO1"
+  # true als een led actief-laag is (gaat aan bij een lage pin).
+  status_led_red_inverted: "false"
+  status_led_orange_inverted: "false"
+  # Beginwaarde van "Pompsnelheid" (5-100 %; daarna instelbaar op de controllerpagina en
+  # bewaard). 100 % is wat het board na opstart gebruikt en geeft de meeste flow aan de
+  # waterzijde.
+  pump_speed_percent: "100"
+  # Firmware-updates: het manifest van de laatste release op GitHub (zoals bij OpenQuatt).
+  # De controller kijkt elke 6 uur; installeren doe je op de controllerpagina.
+  update_manifest_url: "https://github.com/OpenQuatt/OpenChill/releases/latest/download/openchill.manifest.json"
+
+esphome:
+  name: ${name}
+  friendly_name: Chill Controller
+  # Elke controller een eigen hostname: chill-controller-<laatste 6 tekens MAC>, zodat
+  # meerdere Chills naast elkaar in het netwerk, Home Assistant en bij OTA te onderscheiden zijn.
+  name_add_mac_suffix: true
+  # Versie van deze firmware: OpenQuatt toont hem als "openchill-<versie>".
+  project:
+    name: openquatt.openchill
+    version: "0.4.6"
+  includes:
+    - include/oq_chill_link_logic.h
+    - include/chill_link.h
+  on_boot:
+    - priority: 200   # na het initialiseren van de GPIO-uitgangen (die starten 'uit')
+      then:
+        - output.turn_on: led_red   # firmware draait
+    - priority: -100
+      then:
+        - delay: 10s
+        - number.set: { id: unit_on, value: 0 }   # veilige default na boot
+        - number.set: { id: board_relays, value: 0 }            # geen doorstroomtest na een herstart
+        - number.set: { id: board_operating_mode, value: 0 }    # normale regeling van het board
+
+esp32:
+  board: esp32-s3-devkitc-1   # pas aan naar je ESP (bv. esp32-c3-devkitm-1)
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+# --- Netwerk: WiFi (product-default). Voor een HCQ-op-de-bench: vervang door ethernet (W5500). ---
+# Wi-Fi stel je in via het setup-netwerk (captive portal) of over USB (Improv). Bewust geen
+# netwerk in deze YAML: dan bewaart ESPHome het ingestelde Wi-Fi onder een vaste sleutel en
+# blijft het bij elke firmware-update bewaard (met een netwerk hier gaat het bij elke nieuwe
+# build verloren).
+wifi:
+  # Netstroom: geen energiebesparing, dan blijft de verbinding met OpenQuatt snel en betrouwbaar
+  # (met energiebesparing slaapt de chip tussen berichten door en vallen er gaten).
+  power_save_mode: none
+  ap:
+    ssid: "${name} setup"
+captive_portal:
+improv_serial:
+
+# Klok (via internet) voor de tijd bij "Laatste stop"; zonder klok staat er de uptime.
+time:
+  - platform: sntp
+    id: sntp_time
+    timezone: Europe/Amsterdam
+api:
+  # ESPHome herstart standaard na 15 min zonder Home Assistant-verbinding. De Chill
+  # praat met OpenQuatt via de UDP-link, niet via de API, dus dat zou elk kwartier
+  # een herstart (en compressorstop) geven.
+  reboot_timeout: 0s
+ota:
+  - platform: esphome
+  # Update vanaf GitHub (zie update: hieronder). Installeren gebeurt pas als de Chill stilstaat.
+  - platform: http_request
+    on_begin:
+      - lambda: |-
+          id(firmware_update_progress) = 0.0f;
+          id(firmware_update_failed) = false;
+    on_progress:
+      - lambda: 'id(firmware_update_progress) = x;'
+    on_error:
+      - lambda: |-
+          id(firmware_update_progress) = -1.0f;
+          id(firmware_update_failed) = true;
+
+http_request:
+  useragent: esphome/openchill
+  timeout: 30s
+  follow_redirects: true
+  redirect_limit: 3
+  buffer_size_rx: 2048
+  buffer_size_tx: 1024
+
+# Kijkt of er een nieuwere release is. Intern: de eigen installeerknop van ESPHome zou ook
+# installeren terwijl de compressor draait; "Firmware bijwerken" hieronder wacht daarop.
+update:
+  - platform: http_request
+    id: firmware_update
+    name: "Firmware-update"
+    source: ${update_manifest_url}
+    update_interval: 6h
+    internal: true
+
+globals:
+  - id: firmware_update_pending   # bijwerken gevraagd, wacht tot de Chill stilstaat
+    type: bool
+    initial_value: "false"
+  - id: firmware_update_progress  # procent tijdens het installeren, anders -1
+    type: float
+    initial_value: "-1.0"
+  - id: firmware_update_failed
+    type: bool
+    initial_value: "false"
+web_server:
+  port: 80
+  version: 3
+  # Koppelen met OpenQuatt staat bovenaan: daar staat de code die je in OpenQuatt invult.
+  sorting_groups:
+    - id: web_koppelen
+      name: "Koppelen met OpenQuatt"
+      sorting_weight: -100
+    - id: web_firmware
+      name: "Firmware"
+      sorting_weight: 100
+
+# Master-verbinding bewaken (voor de fail-safe watchdog)
+binary_sensor:
+  - platform: status
+    id: master_connected
+    name: "Master verbonden"
+  - platform: template
+    id: openquatt_linked
+    name: "OpenQuatt verbonden"
+    lambda: "return chill_link_linked();"
+    web_server:
+      sorting_group_id: web_koppelen
+      sorting_weight: 3
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: flow_switch
+    name: "Water flow switch dicht"
+    address: 1218
+    register_type: holding
+  # Condensaatwaterbak: "aanwezig" is bevestigd met een geplaatste bak; halfvol en vol zijn
+  # alleen in de lege toestand gezien (zie docs/chill-modbus-protocol.md).
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: tank_half
+    name: "Waterbak halfvol"
+    address: 1213
+    register_type: holding
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: tank_full
+    name: "Waterbak vol"
+    address: 1214
+    register_type: holding
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: tank_present
+    name: "Waterbak aanwezig"
+    address: 1217
+    register_type: holding
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: compressor_on
+    name: "Compressor aan"
+    address: 1224
+    register_type: holding
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: four_way_valve
+    name: "Four-way valve omgekeerd"
+    address: 1225
+    register_type: holding
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: solenoid_valve
+    name: "Magneetklep open"
+    address: 1226
+    register_type: holding
+
+uart:
+  id: uart_bus
+  tx_pin: ${rs485_tx_pin}
+  rx_pin: ${rs485_rx_pin}
+  baud_rate: 115200
+  data_bits: 8
+  parity: EVEN
+  stop_bits: 1
+
+modbus:
+  id: mod_bus
+  uart_id: uart_bus
+  flow_control_pin: ${rs485_de_pin}
+
+modbus_controller:
+  - id: chill
+    address: ${modbus_address}
+    modbus_id: mod_bus
+    update_interval: ${poll_interval}
+
+# ---------------- TELEMETRIE (slave -> master) ----------------
+sensor:
+  - platform: uptime
+    name: "Uptime"
+    entity_category: diagnostic
+    update_interval: 60s
+  - platform: wifi_signal
+    name: "Wi-Fi signaal"
+    entity_category: diagnostic
+    update_interval: 30s
+  - platform: template
+    name: "Verbindingsverlies OpenQuatt"
+    icon: "mdi:lan-disconnect"
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: 10s
+    lambda: 'return chill_diag().link_losses;'
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: running_mode
+    name: "Running mode"
+    address: 1199
+    register_type: holding
+    value_type: U_WORD
+    on_value:
+      - lambda: chill_link_note_modbus();  # board reachable: status is fresh
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: ambient_temp
+    name: "Ambient temp"
+    address: 1204
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: water_in_temp
+    name: "Water in temp"
+    address: 1205
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: water_out_temp
+    name: "Water out temp"
+    address: 1206
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: suction_pressure
+    name: "Suction pressure"
+    address: 1215
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "bar"
+    accuracy_decimals: 1
+    filters: [ multiply: 0.1 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: fan_rpm
+    name: "Fan RPM"
+    address: 1228
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "rpm"
+  # Wat het board de ventilator vraagt: 0 terwijl het nog wacht (bv. tot de spiraal warm is).
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: fan_target_rpm
+    name: "Fan target RPM"
+    address: 1227
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "rpm"
+  # Actieve ventilatorstand zoals het board hem meldt (0 gezien bij normaal).
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: fan_mode_active
+    name: "Ventilatorstand (board)"
+    address: 1201
+    register_type: holding
+    value_type: U_WORD
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: suction_temp
+    name: "Suction temp"
+    address: 1202
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: discharge_temp
+    name: "Discharge temp"
+    address: 1203
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: air_coil_temp
+    name: "Luchtspiraal temp"
+    address: 1207
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  # Relatieve luchtvochtigheid (zie docs/chill-modbus-protocol.md).
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: humidity
+    name: "Luchtvochtigheid"
+    address: 1212
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "%"
+  # --- Diagnose (alleen lezen) ---
+  # T7: vloeistofkant van de warmtewisselaar aan de waterkant. In verwarmen verdampt die kant;
+  # daalt T7 te ver, dan grijpt de vorstbeveiliging in (zie chill_guard in include/chill_link.h).
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: t7_temp
+    name: "Waterzijde temp (T7)"
+    entity_category: diagnostic
+    address: 1208
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    name: "Verzadigingstemp"
+    entity_category: diagnostic
+    address: 1209
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: system_protections_2
+    name: "System protections 2"
+    entity_category: diagnostic
+    address: 1223
+    register_type: holding
+    value_type: U_WORD
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    name: "Pomp duty"
+    entity_category: diagnostic
+    address: 1230
+    register_type: holding
+    value_type: U_WORD
+  # Bedrijfsmodus van het board (0 normaal, 3 handmatig): moet 0 zijn in gewoon bedrijf.
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: operating_mode_readback
+    name: "Bedrijfsmodus (board)"
+    entity_category: diagnostic
+    address: 1999
+    register_type: holding
+    value_type: U_WORD
+  # Opening van het expansieventiel (EEV): ruwe stappen /5 = procent (500 = volledig open).
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: eev_open
+    name: "EEV-opening"
+    address: 1229
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    filters: [ multiply: 0.2 ]
+  # Pomptoerental (1231; het stuursignaal staat op 1230).
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: pump_rpm
+    name: "Pomp RPM"
+    address: 1231
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "rpm"
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: system_failures
+    name: "System failures"
+    address: 1220
+    register_type: holding
+    value_type: U_WORD
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: system_protections
+    name: "System protections"
+    address: 1221
+    register_type: holding
+    value_type: U_WORD
+  # Second failure register: 0 on a healthy unit; any bit counts as a fault for OpenQuatt.
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: system_failures_2
+    name: "System failures 2"
+    address: 1234
+    register_type: holding
+    value_type: U_WORD
+  # Gezien: 0 in de handmatige modus, 2 ingeschakeld en wachtend op de start, 4 verwarmt,
+  # 7 gestopt zonder flow, 8 uit. Status 9 behandelt OpenChill als storing.
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: operating_status
+    name: "Operating status"
+    address: 1233
+    register_type: holding
+    value_type: U_WORD
+
+# ---------------- COMMANDO'S (master -> slave) ----------------
+# Deze entiteiten zet de master (OpenQuatt/HA). De arbitrage (wanneer koelen/verwarmen,
+# vrijgave, capaciteitsverdeling) zit aan de master-kant; deze slave voert uit + bewaakt lokaal.
+number:
+  # Pompsnelheid van de Chill als hij draait. Lager is stiller en zuiniger, maar geeft minder
+  # flow aan de waterzijde (bij verwarmen kouder, dus eerder vorstbeveiliging).
+  - platform: template
+    id: pump_speed_percent
+    name: "Pompsnelheid"
+    icon: "mdi:pump"
+    unit_of_measurement: "%"
+    optimistic: true
+    restore_value: true
+    initial_value: ${pump_speed_percent}
+    min_value: 5
+    max_value: 100
+    step: 5
+    mode: box
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: unit_on
+    name: "Aan-uit"
+    address: 999
+    register_type: holding
+    value_type: U_WORD
+    min_value: 0
+    max_value: 1
+    step: 1
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: chill_mode
+    name: "Chill mode (0 standby 1 koelen 2 verwarmen)"
+    address: 1000
+    register_type: holding
+    value_type: U_WORD
+    min_value: 0
+    max_value: 2
+    step: 1
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: cooling_target
+    name: "Cooling target"
+    address: 1003
+    register_type: holding
+    value_type: U_WORD
+    min_value: 16
+    max_value: 31
+    step: 1
+    unit_of_measurement: "°C"
+  # Pompsnelheid (board-code, zie chill_link_pump_code). Intern: alleen de controller zet
+  # hem, op ${pump_speed_percent} %; het board laat de pomp alleen draaien als de unit actief is.
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: pump_speed_code
+    name: "Pompsnelheid (code)"
+    internal: true
+    address: 1011
+    register_type: holding
+    value_type: U_WORD
+    min_value: 0
+    max_value: 975
+    step: 1
+  # Doorstroomtest (zie chill_flow_test_* in include/chill_link.h). Intern: alleen de controller
+  # zet ze. Bedrijfsmodus 0 = normale regeling, 3 = handmatig. Relais: alleen 0 of 4 (het
+  # klep-bit aan de waterkant) is mogelijk, dus de compressor kan hier nooit aan.
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: board_operating_mode
+    name: "Bedrijfsmodus (register)"
+    internal: true
+    address: 1999
+    register_type: holding
+    value_type: U_WORD
+    min_value: 0
+    max_value: 3
+    step: 3
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: board_relays
+    name: "Relais handmatig (register)"
+    internal: true
+    address: 2000
+    register_type: holding
+    value_type: U_WORD
+    min_value: 0
+    max_value: 4
+    step: 4
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: board_manual_pump
+    name: "Pomp handmatig (register)"
+    internal: true
+    address: 2003
+    register_type: holding
+    value_type: U_WORD
+    min_value: 0
+    max_value: 975
+    step: 1
+
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: heating_target
+    name: "Heating target"
+    address: 1004
+    register_type: holding
+    value_type: U_WORD
+    min_value: 16
+    max_value: 31
+    step: 1
+    unit_of_measurement: "°C"
+# Ventilatorstand (laag/normaal/hoog). Gekoppeld aan OpenQuatt
+# bepaalt OpenQuatt de stand; los kun je hem hier zelf kiezen. De controller schrijft de
+# stand naar het board (zie chill_link_fan_target voor de pauze).
+select:
+  - platform: template
+    id: fan_choice
+    name: "Ventilatorstand"
+    icon: "mdi:fan"
+    optimistic: true
+    restore_value: true
+    initial_option: "normaal"
+    options: ["laag", "normaal", "hoog"]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: fan_mode_select
+    name: "Ventilatorstand (register)"
+    internal: true
+    address: 1002
+    value_type: U_WORD
+    optionsmap:
+      "normaal": 0
+      "laag": 1
+      "hoog": 2
+
+# ---------------- VORSTBEWAKING RESETTEN ----------------
+# Zet de eigen vorstbewaking van de controller terug (zie chill_guard in include/chill_link.h).
+# Alleen gebruiken als de oorzaak bekend en verholpen is.
+button:
+  - platform: template
+    name: "Vorstbewaking resetten"
+    icon: "mdi:restore-alert"
+    on_press:
+      - lambda: |-
+          ESP_LOGW("chill-guard", "Vorstbewaking gereset vanaf de webpagina");
+          chill_guard_clear();
+  # Doorstroomtest: compressor uit, klep aan de waterkant open, Chill-pomp 60 s op 50 %.
+  # Stopt de Chill even (ook als OpenQuatt hem aanstuurt); daarna gaat hij gewoon verder.
+  - platform: template
+    name: "Doorstroomtest starten"
+    icon: "mdi:water-pump"
+    on_press:
+      - lambda: |-
+          ESP_LOGW("chill-flow", "Doorstroomtest gestart vanaf de webpagina");
+          chill_flow_test().local_request = true;
+  - platform: template
+    name: "Op updates controleren"
+    icon: "mdi:cloud-search"
+    web_server:
+      sorting_group_id: web_firmware
+      sorting_weight: 2
+    on_press:
+      - component.update: firmware_update
+  # Installeert de nieuwe versie zodra de Chill stilstaat (compressor uit, geen doorstroomtest of
+  # ontluchten). De controller herstart daarna; de Chill gaat vanzelf verder.
+  - platform: template
+    name: "Firmware bijwerken"
+    icon: "mdi:update"
+    web_server:
+      sorting_group_id: web_firmware
+      sorting_weight: 3
+    on_press:
+      - lambda: |-
+          if (id(firmware_update).state != update::UPDATE_STATE_AVAILABLE) return;
+          id(firmware_update_pending) = true;
+          id(firmware_update_failed) = false;
+          ESP_LOGW("chill-update", "Bijwerken naar %s zodra de Chill stilstaat",
+                   id(firmware_update).update_info.latest_version.c_str());
+
+# Ventilator op laag zolang de Chill aan staat maar de compressor stilstaat (wachttijd,
+# rusttijd, doel bereikt): anders blaast hij op de gekozen stand onverwarmde lucht.
+switch:
+  - platform: template
+    id: fan_pause_low
+    name: "Ventilator laag als compressor stilstaat"
+    icon: "mdi:fan-chevron-down"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
+# ---------------- STATUS-LEDS ----------------
+# Rood: brandt zodra de firmware draait. Oranje: brandt zolang de Chill aan staat.
+output:
+  - platform: gpio
+    id: led_red
+    pin:
+      number: ${status_led_red_pin}
+      inverted: ${status_led_red_inverted}
+  - platform: gpio
+    id: led_orange
+    pin:
+      number: ${status_led_orange_pin}
+      inverted: ${status_led_orange_inverted}
+
+# ---------------- OPENQUATT CHILL-LINK ----------------
+# OpenQuatt vindt deze controller via de status-broadcasts en stuurt na het koppelen
+# elke 2 s een geauthenticeerd commando (modus + doeltemp). Alleen commando's voor
+# dit apparaat, met de juiste koppelcode en vers, worden uitgevoerd.
+udp:
+  id: link_udp
+  port: 18530
+  addresses: ["255.255.255.255"]
+  on_receive:
+    - lambda: |-
+        if (!chill_link().ready) return;
+        oq_chill_link::controller_receive(chill_link().controller, data.data(), data.size(), millis(), random_uint32());
+
+text_sensor:
+  - platform: template
+    name: "Koppelcode (OpenQuatt)"
+    icon: "mdi:key-variant"
+    update_interval: 10s
+    web_server:
+      sorting_group_id: web_koppelen
+      sorting_weight: 1
+    lambda: 'return {chill_link().ready ? chill_link().code : ""};'
+  - platform: template
+    name: "Controller-id"
+    icon: "mdi:identifier"
+    update_interval: 60s
+    web_server:
+      sorting_group_id: web_koppelen
+      sorting_weight: 2
+    lambda: 'return {chill_link().ready ? chill_link().id : ""};'
+  - platform: template
+    name: "Ontluchten"
+    icon: "mdi:air-filter"
+    update_interval: 2s
+    lambda: 'return {chill_purge_text(millis())};'
+  - platform: template
+    name: "Doorstroomtest"
+    icon: "mdi:water-pump"
+    update_interval: 2s
+    lambda: 'return {chill_flow_test_text(millis())};'
+  - platform: template
+    name: "Firmware"
+    icon: "mdi:update"
+    update_interval: 2s
+    web_server:
+      sorting_group_id: web_firmware
+      sorting_weight: 1
+    lambda: |-
+      const std::string latest = id(firmware_update).update_info.latest_version;
+      if (id(firmware_update_progress) >= 0.0f)
+        return {str_sprintf("Bezig met bijwerken naar %s (%.0f %%)", latest.c_str(), id(firmware_update_progress))};
+      if (id(firmware_update_failed)) return {"Bijwerken mislukt; probeer het opnieuw"};
+      switch (id(firmware_update).state) {
+        case update::UPDATE_STATE_AVAILABLE:
+          if (!id(firmware_update_pending)) return {"Versie " + latest + " beschikbaar"};
+          return {chill_update_idle(id(compressor_on).state) ? "Versie " + latest + " wordt geïnstalleerd"
+                                                            : "Versie " + latest + ": wacht tot de Chill stilstaat"};
+        case update::UPDATE_STATE_NO_UPDATE:
+          return {"Actueel (" ESPHOME_PROJECT_VERSION ")"};
+        case update::UPDATE_STATE_INSTALLING:
+          return {"Bezig met bijwerken naar " + latest};
+        default:
+          return {"Versie " ESPHOME_PROJECT_VERSION "; nog niet gecontroleerd of GitHub niet bereikbaar"};
+      }
+  - platform: template
+    name: "Laatste stop"
+    icon: "mdi:information-outline"
+    update_interval: 5s
+    lambda: 'return {chill_diag().last_stop};'
+  - platform: template
+    name: "Beveiliging"
+    icon: "mdi:snowflake-alert"
+    update_interval: 5s
+    lambda: |-
+      const uint16_t protections =
+          id(system_protections).has_state() ? static_cast<uint16_t>(id(system_protections).state) : 0;
+      return {chill_guard_text(chill_guard_state(millis(), protections))};
+  - platform: template
+    name: "Waterbak"
+    icon: "mdi:cup-water"
+    update_interval: 5s
+    lambda: |-
+      return {chill_link_tank_text(chill_link_tank(chill_link_modbus_fresh(millis()), id(tank_present).state,
+                                                   id(tank_half).state, id(tank_full).state))};
+
+interval:
+  # Gevraagde firmware-update pas installeren als de Chill stilstaat.
+  - interval: 5s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(firmware_update_pending) && id(firmware_update).state == update::UPDATE_STATE_AVAILABLE &&
+                     chill_update_idle(id(compressor_on).state);
+          then:
+            - lambda: |-
+                id(firmware_update_pending) = false;
+                ESP_LOGW("chill-update", "Chill staat stil: firmware-update wordt geïnstalleerd");
+            - update.perform: firmware_update
+  - interval: 2s
+    then:
+      - lambda: |-
+          // Link up once Wi-Fi runs (seeds the RNG), then follow OpenQuatt while it is linked.
+          id(led_red).turn_on();  // firmware draait (elke tick, net als OpenQuatt zijn leds aanstuurt)
+          if (!chill_link_begin("${pairing_code}")) return;
+          auto &link = chill_link();
+          const uint32_t now = millis();
+          const bool linked = oq_chill_link::controller_linked(link.controller, now);
+          // Frost guard on the water side (see chill_guard in include/chill_link.h).
+          const bool board_fresh = chill_link_modbus_fresh(now);
+          const uint16_t protections =
+              id(system_protections).has_state() ? static_cast<uint16_t>(id(system_protections).state) : 0;
+          const auto guard = chill_guard_update(now, board_fresh, protections, id(compressor_on).state,
+                                                id(t7_temp).has_state() ? id(t7_temp).state : NAN);
+          const bool guarded = guard != ChillGuardReason::NONE;
+          if (guarded && id(unit_on).state == 1) id(unit_on).make_call().set_value(0).perform();
+          // Doorstroomtest: OpenQuatt's command or the local button; a fault or the guard aborts it.
+          const auto nonzero_sensor = [](esphome::sensor::Sensor *s) { return s->has_state() && s->state != 0; };
+          const bool board_fault = nonzero_sensor(id(system_failures)) || nonzero_sensor(id(system_failures_2)) ||
+                                   (id(operating_status).has_state() && id(operating_status).state == 9);
+          const bool oq_flow_request =
+              linked && oq_chill_link::controller_effective_command(link.controller, now).flow_test;
+          const auto flow_phase = chill_flow_test_update(now, oq_flow_request, board_fresh, guarded || board_fault,
+                                                         id(compressor_on).state, id(flow_switch).state,
+                                                         chill_link_count(board_fresh, id(pump_rpm)));
+          // Ontluchten: OpenQuatt circulates; the unit's compressor and pump stay off. The flow
+          // test, when asked for, goes first.
+          const auto purge_request = linked ? oq_chill_link::controller_effective_command(link.controller, now).purge
+                                            : oq_chill_link::Purge::NONE;
+          const auto purge_phase = chill_purge_update(now, flow_phase != ChillFlowPhase::IDLE ? oq_chill_link::Purge::NONE
+                                                                                            : purge_request,
+                                                      board_fresh, guarded || board_fault, id(compressor_on).state);
+          const bool flow_active = flow_phase != ChillFlowPhase::IDLE || purge_phase != ChillPurgePhase::IDLE;
+          if (flow_active && id(unit_on).state == 1) id(unit_on).make_call().set_value(0).perform();
+          if (board_fresh) {
+            const auto write_board = [](esphome::number::Number *entity, float value) {
+              if (entity->state != value) entity->make_call().set_value(value).perform();
+            };
+            if (flow_phase == ChillFlowPhase::RUNNING) {
+              // Manual mode first, then the valve, then the pump.
+              write_board(id(board_operating_mode), kBoardOperatingManual);
+              write_board(id(board_relays), kBoardRelayValveOnly);
+              write_board(id(board_manual_pump), chill_link_pump_code(kFlowTestPumpPercent));
+            } else if (purge_phase == ChillPurgePhase::ACTIVE) {
+              // Manual mode, pump off first, then the valve as asked.
+              write_board(id(board_operating_mode), kBoardOperatingManual);
+              write_board(id(board_manual_pump), kBoardPumpOffCode);
+              write_board(id(board_relays), chill_purge().valve_open ? kBoardRelayValveOnly : kBoardRelaysOff);
+            } else {
+              // Normal: relays off first, then the board's own control. The manual pump register
+              // follows the normal pump speed, so a later manual step starts from it.
+              write_board(id(board_relays), kBoardRelaysOff);
+              write_board(id(board_operating_mode), kBoardOperatingNormal);
+              write_board(id(board_manual_pump), chill_link_pump_code(id(pump_speed_percent).state));
+            }
+          }
+          bool commanded_off = false;
+          if (linked) {
+            auto cmd = oq_chill_link::controller_effective_command(link.controller, now);
+            commanded_off = cmd.mode == oq_chill_link::Mode::OFF;
+            if (guarded || flow_active) cmd.mode = oq_chill_link::Mode::OFF;
+            const bool changed = !link.command_known || cmd.mode != link.last_mode || cmd.fan != link.last_fan ||
+                                 !(cmd.setpoint_c == link.last_setpoint ||
+                                   (isnan(cmd.setpoint_c) && isnan(link.last_setpoint)));
+            if (changed || static_cast<uint32_t>(now - link.last_apply_ms) >= kChillReapplyMs) {
+              const auto write_if_needed = [](esphome::number::Number *entity, float value) {
+                if (entity->state != value) entity->make_call().set_value(value).perform();
+              };
+              if (cmd.mode == oq_chill_link::Mode::OFF) {
+                write_if_needed(id(unit_on), 0);
+              } else {
+                write_if_needed(id(pump_speed_code), chill_link_pump_code(id(pump_speed_percent).state));
+                write_if_needed(id(chill_mode), chill_link_board_mode(cmd.mode));
+                auto *target = cmd.mode == oq_chill_link::Mode::COOL ? id(cooling_target) : id(heating_target);
+                write_if_needed(target, chill_link_clamp_setpoint(cmd.setpoint_c, target->traits.get_min_value(),
+                                                                  target->traits.get_max_value()));
+                // OpenQuatt's fan preset becomes the local choice (DEFAULT keeps the local setting).
+                const char *fan_option = chill_link_fan_option(cmd.fan);
+                if (fan_option != nullptr && id(fan_choice).current_option() != fan_option)
+                  id(fan_choice).make_call().set_option(fan_option).perform();
+                write_if_needed(id(unit_on), 1);
+              }
+              link.command_known = true;
+              link.last_mode = cmd.mode;
+              link.last_setpoint = cmd.setpoint_c;
+              link.last_fan = cmd.fan;
+              link.last_apply_ms = now;
+            }
+          } else if (link.was_linked) {
+            // OpenQuatt went quiet (its commands time out after 30 s): fail safe.
+            ESP_LOGW("chill-link", "OpenQuatt link lost -> Chill fail-safe uit");
+            chill_diag_link_lost(now);
+            id(unit_on).make_call().set_value(0).perform();
+            link.command_known = false;
+          }
+          link.was_linked = linked;
+          if (board_fresh && id(unit_on).state == 1) {
+            // A changed "Pompsnelheid" applies right away while the unit is on.
+            const float pump_code = chill_link_pump_code(id(pump_speed_percent).state);
+            if (id(pump_speed_code).state != pump_code) id(pump_speed_code).make_call().set_value(pump_code).perform();
+          }
+          if (board_fresh) {
+            // Fan preset for the board: the chosen stand, or low while the compressor pauses.
+            const std::string choice = id(fan_choice).current_option();
+            const char *fan_target = chill_link_fan_target(choice.empty() ? "normaal" : choice.c_str(),
+                                                           id(unit_on).state == 1,
+                                                           id(compressor_on).state, id(fan_pause_low).state);
+            if (id(fan_mode_select).current_option() != fan_target)
+              id(fan_mode_select).make_call().set_option(fan_target).perform();
+          }
+          // Remember why the compressor last stopped (see "Laatste stop").
+          {
+            char when[24];
+            auto clock = id(sntp_time).now();
+            if (clock.is_valid()) {
+              clock.strftime(when, sizeof(when), "%d-%m %H:%M:%S");
+            } else {
+              snprintf(when, sizeof(when), "na %lu s", static_cast<unsigned long>(now / 1000));
+            }
+            const uint16_t protections2 =
+                id(system_protections_2).has_state() ? static_cast<uint16_t>(id(system_protections_2).state) : 0;
+            const int opst = id(operating_status).has_state() ? static_cast<int>(id(operating_status).state) : -1;
+            chill_diag_update(now, board_fresh, id(compressor_on).state, when, guarded, protections, protections2, opst,
+                              commanded_off, id(unit_on).state == 1);
+          }
+          // Oranje led: brandt zolang de Chill aan staat (aan/uit zoals het board het meldt).
+          if (id(unit_on).state == 1) id(led_orange).turn_on(); else id(led_orange).turn_off();
+      - udp.write:
+          id: link_udp
+          data: !lambda |-
+            // Status beacon: discovery for OpenQuatt and the authenticated status report.
+            std::vector<uint8_t> frame;
+            auto &link = chill_link();
+            if (!link.ready) return frame;
+            const uint32_t now = millis();
+            const bool fresh = chill_link_modbus_fresh(now);
+            oq_chill_link::Status status;
+            const float running = id(running_mode).state;
+            status.active_mode = !fresh          ? oq_chill_link::Mode::OFF
+                                 : running == 1 ? oq_chill_link::Mode::COOL
+                                 : running == 2 ? oq_chill_link::Mode::HEAT
+                                                : oq_chill_link::Mode::OFF;
+            status.flow_ok = fresh && id(flow_switch).state;
+            // Compressor on: the unit moves heat into (cooling) or out of (heating) the loop;
+            // OpenQuatt then asks its heat pump(s) to carry that heat away.
+            status.running = fresh && id(compressor_on).state;
+            // An unreachable board or a (latched) board fault is a fault: OpenQuatt keeps this unit off.
+            const auto nonzero = [](esphome::sensor::Sensor *s) { return s->has_state() && s->state != 0; };
+            // The controller's own frost guard holds the unit off: OpenQuatt treats it as a fault.
+            const uint16_t protections =
+                fresh && id(system_protections).has_state() ? static_cast<uint16_t>(id(system_protections).state) : 0;
+            const bool guarded = chill_guard_state(now, protections) != ChillGuardReason::NONE;
+            status.fault = !fresh || nonzero(id(system_failures)) || nonzero(id(system_failures_2)) ||
+                           (id(operating_status).has_state() && id(operating_status).state == 9) || guarded;
+            status.water_out_c = fresh ? id(water_out_temp).state : NAN;
+            status.tank = chill_link_tank(fresh, id(tank_present).state, id(tank_half).state, id(tank_full).state);
+            // Same MAC suffix as the hostname, so OpenQuatt lists two controllers apart.
+            static const std::string link_name = std::string("${link_name} ") + get_mac_address().substr(6);
+            strncpy(status.name, link_name.c_str(), oq_chill_link::kMaxNameLen);
+            strncpy(status.fw, "openchill-" ESPHOME_PROJECT_VERSION, oq_chill_link::kMaxFwLen);
+            status.update_available = id(firmware_update).state == update::UPDATE_STATE_AVAILABLE;
+            frame.resize(oq_chill_link::kMaxFrameLen);
+            frame.resize(oq_chill_link::controller_build_status(link.controller, status, now, frame.data(), frame.size()));
+            return frame;
+      - udp.write:
+          id: link_udp
+          data: !lambda |-
+            // Display telemetry for OpenQuatt's Chill page; only while OpenQuatt commands this unit.
+            std::vector<uint8_t> frame;
+            auto &link = chill_link();
+            const uint32_t now = millis();
+            if (!link.ready || !oq_chill_link::controller_linked(link.controller, now)) return frame;
+            const bool fresh = chill_link_modbus_fresh(now);
+            oq_chill_link::Telemetry t;
+            t.water_in_c = chill_link_temp(fresh, id(water_in_temp));
+            t.room_c = chill_link_temp(fresh, id(ambient_temp));
+            t.air_coil_c = chill_link_temp(fresh, id(air_coil_temp));
+            t.discharge_c = chill_link_temp(fresh, id(discharge_temp));
+            t.suction_c = chill_link_temp(fresh, id(suction_temp));
+            t.suction_bar = fresh && id(suction_pressure).has_state() ? id(suction_pressure).state : NAN;
+            t.fan_rpm = chill_link_count(fresh, id(fan_rpm));
+            t.fan_target_rpm = chill_link_count(fresh, id(fan_target_rpm));
+            t.pump_rpm = chill_link_count(fresh, id(pump_rpm));
+            const int32_t rh = chill_link_count(fresh, id(humidity));
+            t.humidity_pct = rh >= 1 && rh <= 100 ? rh : -1;  // 0 % indoors means no sensor
+            const int32_t eev = chill_link_count(fresh, id(eev_open));
+            t.eev_pct = eev <= 100 ? eev : -1;
+            t.fan_mode = fresh && id(fan_mode_active).has_state() ? chill_link_fan_from_board(id(fan_mode_active).state)
+                                                                   : oq_chill_link::FanMode::DEFAULT;
+            t.flow_test = chill_flow_test().result;
+            t.flow_test_s = chill_flow_test_seconds(now);
+            t.purge = chill_purge_report();
+            t.flags_valid = fresh;
+            t.compressor = fresh && id(compressor_on).state;
+            t.four_way = fresh && id(four_way_valve).state;
+            t.solenoid = fresh && id(solenoid_valve).state;
+            frame.resize(oq_chill_link::kMaxFrameLen);
+            frame.resize(oq_chill_link::controller_build_telemetry(link.controller, t, frame.data(), frame.size()));
+            return frame;
+
+# ---------------- FAIL-SAFE WATCHDOG ----------------
+# Zonder OpenQuatt-koppeling: verliest de controller de master (HA) langer dan
+# watchdog_timeout, dan zet hij de Chill veilig uit. Met OpenQuatt-koppeling bewaakt de
+# link zelf (30 s).
+  - interval: 30s
+    then:
+      - if:
+          condition:
+            and:
+              - lambda: "return !chill_link_linked();"
+              - for:
+                  time: ${watchdog_timeout}
+                  condition:
+                    binary_sensor.is_off: master_connected
+          then:
+            - logger.log: "Master te lang weg -> Chill fail-safe uit"
+            - number.set: { id: unit_on, value: 0 }

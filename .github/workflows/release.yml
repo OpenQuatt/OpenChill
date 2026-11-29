@@ -1,0 +1,99 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & publish firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/requirements-esphome.txt
+
+      - name: Install ESPHome
+        run: pip install -r .github/requirements-esphome.txt
+
+      - name: Cache ESPHome / PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/esphome
+          key: esphome-${{ runner.os }}-${{ hashFiles('.github/requirements-esphome.txt') }}
+          restore-keys: esphome-${{ runner.os }}-
+
+      # Placeholder secrets so the config resolves; the real Wi-Fi is set on-device
+      # via the captive portal on first boot.
+      - name: Prepare placeholder secrets
+        run: cp secrets.yaml.example secrets.yaml
+
+      # The update manifest compares versions as text, so the tag must match the firmware version.
+      - name: Check tag matches firmware version
+        run: |
+          VERSION=$(sed -n 's/^    version: "\(.*\)"$/\1/p' chill-controller.yaml | head -n1)
+          if [ "v${VERSION}" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match firmware version ${VERSION}" >&2
+            exit 1
+          fi
+
+      - name: Compile firmware
+        run: |
+          esphome compile chill-controller.yaml
+          esphome compile chill-mock.yaml
+
+      - name: Collect release assets
+        run: |
+          mkdir -p dist
+          BUILD=.esphome/build/chill-controller/build
+          cp "$BUILD/firmware.factory.bin" "dist/openchill-${GITHUB_REF_NAME}.factory.bin"
+          cp "$BUILD/firmware.ota.bin"     "dist/openchill-${GITHUB_REF_NAME}.ota.bin"
+          MOCK=.esphome/build/chill-mock/build
+          cp "$MOCK/firmware.factory.bin" "dist/chill-mock-${GITHUB_REF_NAME}.factory.bin"
+          cp "$MOCK/firmware.ota.bin"     "dist/chill-mock-${GITHUB_REF_NAME}.ota.bin"
+
+      # Update manifest for the controllers (ESPHome http_request update). They read it from
+      # releases/latest/download/openchill.manifest.json, so it always names the newest build.
+      - name: Write update manifest
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          OTA="openchill-${GITHUB_REF_NAME}.ota.bin"
+          MD5=$(md5sum "dist/${OTA}" | cut -d' ' -f1)
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
+          cat > dist/openchill.manifest.json <<EOF
+          {
+            "name": "OpenChill",
+            "version": "${VERSION}",
+            "builds": [
+              {
+                "chipFamily": "ESP32-S3",
+                "ota": {
+                  "path": "${BASE}/${OTA}",
+                  "md5": "${MD5}",
+                  "release_url": "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}",
+                  "summary": "OpenChill ${VERSION}"
+                }
+              }
+            ]
+          }
+          EOF
+          cat dist/openchill.manifest.json
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release create "${GITHUB_REF_NAME}" --generate-notes --title "OpenChill ${GITHUB_REF_NAME}"
+          fi
+          gh release upload "${GITHUB_REF_NAME}" dist/* --clobber

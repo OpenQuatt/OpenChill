@@ -1,0 +1,229 @@
+# chill-mock — nep-Chill-controller om OpenQuatt zonder Chill-hardware te testen
+# =============================================================================
+# Draait op elke ESP32 (bv. een reserve-HCQ) op hetzelfde LAN als OpenQuatt. Spreekt
+# het OpenQuatt chill-link-protocol precies zoals chill-controller.yaml (zelfde
+# include/chill_link.h), maar zonder RS485/Modbus: het water-uit wordt gesimuleerd en
+# volgt de gevraagde modus, en storing / flow / waterbak zet je zelf via de web-UI.
+# Net als een echte Chill: koelen geeft warmte af aan het cv-water (water loopt op), verwarmen
+# haalt er warmte uit (water zakt), en er is alleen flow zolang de unit aan staat (eigen pomp).
+#
+# Koppelen: OpenQuatt -> Instellingen -> Chill -> "Chill toevoegen" -> deze mock kiezen,
+# met de koppelcode hieronder (ook zichtbaar op de webpagina van de mock).
+
+substitutions:
+  name: chill-mock
+  link_name: "Chill mock"
+  # Vaste testcode, zodat een bestaande koppeling na herflashen blijft werken.
+  # Leeg = per apparaat een gegenereerde code (zoals de echte controller).
+  pairing_code: "1989-RXS3-Q4W0-9DJM"
+  # Status-leds (default = HCQ: geel/oranje GPIO1, rood GPIO2; pas aan voor je eigen board).
+  status_led_red_pin: "GPIO2"
+  status_led_orange_pin: "GPIO1"
+  # true als een led actief-laag is (gaat aan bij een lage pin).
+  status_led_red_inverted: "false"
+  status_led_orange_inverted: "false"
+
+esphome:
+  name: ${name}
+  friendly_name: Chill mock
+  includes:
+    - include/oq_chill_link_logic.h
+    - include/chill_link.h
+  on_boot:
+    - priority: 200   # na het initialiseren van de GPIO-uitgangen (die starten 'uit')
+      then:
+        - output.turn_on: led_red   # firmware draait
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+# Wi-Fi via captive portal / Improv bij de eerste start.
+wifi:
+  ap:
+    ssid: "${name} setup"
+captive_portal:
+improv_serial:
+
+web_server:
+  port: 80
+  version: 3
+
+api:
+
+ota:
+  - platform: esphome
+
+# ---------------- STATUS-LEDS ----------------
+# Rood: brandt zodra de firmware draait. Oranje: brandt zolang de Chill aan staat.
+output:
+  - platform: gpio
+    id: led_red
+    pin:
+      number: ${status_led_red_pin}
+      inverted: ${status_led_red_inverted}
+  - platform: gpio
+    id: led_orange
+    pin:
+      number: ${status_led_orange_pin}
+      inverted: ${status_led_orange_inverted}
+
+button:
+  - platform: template
+    name: "Led-test"
+    icon: "mdi:led-on"
+    on_press:
+      - script.execute: led_test
+
+script:
+  # Laat beide leds afwisselend knipperen (ongeacht de polariteit zichtbaar), daarna terug.
+  - id: led_test
+    mode: restart
+    then:
+      - logger.log: "Led-test: rood en oranje knipperen afwisselend"
+      - repeat:
+          count: 6
+          then:
+            - output.turn_on: led_red
+            - output.turn_off: led_orange
+            - delay: 500ms
+            - output.turn_off: led_red
+            - output.turn_on: led_orange
+            - delay: 500ms
+      - output.turn_on: led_red   # oranje volgt binnen 2 s weer de Chill-status
+
+globals:
+  - id: water_c
+    type: float
+    initial_value: "20.0f"
+
+udp:
+  id: link_udp
+  port: 18530
+  addresses: ["255.255.255.255"]
+  on_receive:
+    - lambda: |-
+        // Commands from OpenQuatt: only authentic, bound, fresh frames for our id apply.
+        if (!chill_link().ready) return;
+        const auto result = oq_chill_link::controller_receive(chill_link().controller, data.data(), data.size(),
+                                                              millis(), random_uint32());
+        static const char *const kNames[] = {"ignored", "malformed", "discovered", "auth_failed",
+                                             "rejected", "learned", "accepted"};
+        if (result != oq_chill_link::RxResult::IGNORED)
+          ESP_LOGD("chill-mock", "command frame: %s", kNames[static_cast<int>(result)]);
+
+switch:
+  - platform: template
+    id: mock_fault
+    name: "Mock storing"
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+  - platform: template
+    id: mock_flow_ok
+    name: "Mock flow ok"
+    optimistic: true
+    restore_mode: ALWAYS_ON
+  # Off = the Chill's own room needs nothing: it stays on, but its compressor rests.
+  - platform: template
+    id: mock_room_demand
+    name: "Mock kamer vraagt"
+    optimistic: true
+    restore_mode: ALWAYS_ON
+
+select:
+  - platform: template
+    id: mock_water_tank
+    name: "Mock waterbak"
+    icon: "mdi:cup-water"
+    optimistic: true
+    options: ["ok", "halfvol", "vol", "ontbreekt"]
+    initial_option: "ok"
+
+text_sensor:
+  - platform: template
+    name: "Koppelcode"
+    icon: "mdi:key-variant"
+    update_interval: 10s
+    lambda: 'return {chill_link().ready ? chill_link().code : ""};'
+  - platform: template
+    name: "Controller-id"
+    icon: "mdi:identifier"
+    update_interval: 60s
+    lambda: 'return {chill_link().ready ? chill_link().id : ""};'
+
+sensor:
+  - platform: template
+    name: "Commando modus (van OpenQuatt)"
+    accuracy_decimals: 0
+    update_interval: 2s
+    lambda: |-
+      const auto cmd = oq_chill_link::controller_effective_command(chill_link().controller, millis());
+      return static_cast<float>(cmd.mode);
+  - platform: template
+    name: "Commando setpoint (van OpenQuatt)"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    update_interval: 2s
+    lambda: |-
+      const auto cmd = oq_chill_link::controller_effective_command(chill_link().controller, millis());
+      return cmd.setpoint_c;
+  - platform: template
+    name: "Mock water-uit"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    update_interval: 2s
+    lambda: "return id(water_c);"
+
+binary_sensor:
+  - platform: template
+    name: "Gekoppeld (commando's ontvangen)"
+    lambda: "return chill_link_linked();"
+
+interval:
+  - interval: 2s
+    then:
+      - lambda: |-
+          // Link up once Wi-Fi runs, then simulate the loop without heat-pump support:
+          // cooling rejects heat into the loop (water rises), heating extracts heat from it
+          // (water falls), idle drifts back to 20 degC. Slow enough to watch the limits act.
+          id(led_red).turn_on();  // firmware draait (elke tick, net als OpenQuatt zijn leds aanstuurt)
+          if (!chill_link_begin("${pairing_code}")) return;
+          const auto cmd = oq_chill_link::controller_effective_command(chill_link().controller, millis());
+          // The compressor only runs while commanded, its room asks for it and nothing is wrong.
+          const bool running = cmd.mode != oq_chill_link::Mode::OFF && id(mock_room_demand).state && !id(mock_fault).state;
+          float target = 20.0f;
+          if (running && cmd.mode == oq_chill_link::Mode::COOL) target = 40.0f;
+          if (running && cmd.mode == oq_chill_link::Mode::HEAT) target = 10.0f;
+          id(water_c) += (target - id(water_c)) * 0.02f;
+          // Oranje led: brandt zolang OpenQuatt deze (nep-)Chill aan heeft staan.
+          if (cmd.mode != oq_chill_link::Mode::OFF) id(led_orange).turn_on(); else id(led_orange).turn_off();
+      - udp.write:
+          id: link_udp
+          data: !lambda |-
+            // Status beacon: discovery for OpenQuatt and the authenticated status report.
+            std::vector<uint8_t> frame;
+            auto &link = chill_link();
+            if (!link.ready) return frame;
+            const uint32_t now = millis();
+            const auto cmd = oq_chill_link::controller_effective_command(link.controller, now);
+            oq_chill_link::Status status;
+            status.active_mode = cmd.mode;
+            // The pump only runs while the unit is active; "Mock flow ok" off simulates a failure.
+            status.flow_ok = cmd.mode != oq_chill_link::Mode::OFF && id(mock_flow_ok).state;
+            status.fault = id(mock_fault).state;
+            status.running = cmd.mode != oq_chill_link::Mode::OFF && id(mock_room_demand).state && !id(mock_fault).state;
+            status.water_out_c = id(water_c);
+            const std::string tank = id(mock_water_tank).current_option().str();
+            status.tank = tank == "vol"         ? oq_chill_link::WaterTank::FULL
+                          : tank == "halfvol"   ? oq_chill_link::WaterTank::HALF
+                          : tank == "ontbreekt" ? oq_chill_link::WaterTank::MISSING
+                                                : oq_chill_link::WaterTank::OK;
+            strncpy(status.name, "${link_name}", oq_chill_link::kMaxNameLen);
+            strncpy(status.fw, "mock-5", oq_chill_link::kMaxFwLen);
+            frame.resize(oq_chill_link::kMaxFrameLen);
+            frame.resize(oq_chill_link::controller_build_status(link.controller, status, now, frame.data(), frame.size()));
+            return frame;

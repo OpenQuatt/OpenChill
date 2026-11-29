@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Validate & compile firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/requirements-esphome.txt
+
+      - name: Install ESPHome
+        run: pip install -r .github/requirements-esphome.txt
+
+      - name: Cache ESPHome / PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/esphome
+          key: esphome-${{ runner.os }}-${{ hashFiles('.github/requirements-esphome.txt') }}
+          restore-keys: esphome-${{ runner.os }}-
+
+      # Placeholder secrets so the config resolves; the real Wi-Fi is set on-device
+      # via the captive portal on first boot.
+      - name: Prepare placeholder secrets
+        run: cp secrets.yaml.example secrets.yaml
+
+      - name: Validate config
+        run: esphome config chill-controller.yaml
+
+      - name: Compile firmware
+        run: esphome compile chill-controller.yaml
+
+      - name: Validate & compile mock
+        run: |
+          esphome config chill-mock.yaml
+          esphome compile chill-mock.yaml

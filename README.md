@@ -93,7 +93,7 @@ Als storing telt: het board antwoordt niet, een van de storingsregisters is niet
 | Aan-uit, Chill mode, Cooling / Heating target | de Chill rechtstreeks bedienen (zonder OpenQuatt, of via Home Assistant) |
 | **Ventilatorstand** | laag / normaal / hoog; gekoppeld bepaalt OpenQuatt de stand |
 | **Ventilator laag als compressor stilstaat** | standaard aan: geen koude lucht tijdens de wachttijd van de compressor |
-| **Pompsnelheid** | 5–100 %, bewaard (beginwaarde via substitution `pump_speed_percent`). Lager is stiller, maar geeft minder flow; zie hieronder |
+| **Pompsnelheid** | 5–100 %, standaard 50 %, bewaard (andere beginwaarde via substitution `pump_speed_percent`). Lager is stiller, maar geeft minder flow; zie hieronder |
 | **Doorstroomtest starten** / *Doorstroomtest* | de test los starten en het resultaat zien |
 | *Ontluchten* | de stand tijdens het ontluchten vanuit OpenQuatt |
 | **Vorstbewaking resetten** | de eigen vorstbewaking terugzetten, als de oorzaak verholpen is |

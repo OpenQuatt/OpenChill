@@ -1,6 +1,6 @@
 # OpenChill [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-007ec6)](LICENSE)
 
-OpenChill is open-source ESPHome-firmware voor de **Quatt Chill**. Een OpenQuatt [Heatpump Controller Q-edition](https://electropaultje.nl/product/heatpump-controller-q-edition/) op de RS485-poort van de Chill geeft je lokaal inzicht en lokale bediening, en laat de Chill samenwerken met je warmtepomp onder [OpenQuatt](https://github.com/OpenQuatt/OpenQuatt).
+OpenChill is open-source ESPHome-firmware voor de **Quatt Chill**. Een kleine controller op de RS485-poort van de Chill geeft je lokaal inzicht en lokale bediening, en laat de Chill samenwerken met je warmtepomp onder [OpenQuatt](https://github.com/OpenQuatt/OpenQuatt).
 
 > [!IMPORTANT]
 > OpenChill is een **open-sourceproject op best-effortbasis** in een **vroege, experimentele fase**. Ontwikkeling, documentatie en ondersteuning komen uit de community, naar beschikbare tijd; er is geen gegarandeerde responstijd of individuele ondersteuning. Een update van de fabrikant kan het protocol breken.
@@ -55,9 +55,9 @@ De master (OpenQuatt, of Home Assistant) beslist over de modus en bewaakt de ged
 
 ## Hardware
 
-OpenChill is gemaakt voor de OpenQuatt [Heatpump Controller Q-edition](https://electropaultje.nl/product/heatpump-controller-q-edition/). Sluit poort **MODBUS1** aan op de user-interface-poort van het control board van de Chill (`B / A / G / 12V`). De standaardpinnen in de firmware en de kant-en-klare releases (**ESP32-S3**) zijn op deze controller afgestemd, en hij werkt ook met de automatische updates.
+Er komt een eigen printplaat voor OpenChill; die is nog in ontwikkeling.
 
-Een eigen ESP32-board kan ook, maar die firmware bouw en werk je zelf bij; zie [Zelf bouwen](#zelf-bouwen-en-releases).
+Tot die er is, kun je een OpenQuatt [Heatpump Controller Q-edition](https://electropaultje.nl/product/heatpump-controller-q-edition/) gebruiken: sluit poort **MODBUS1** aan op de user-interface-poort van het control board van de Chill (`B / A / G / 12V`). De standaardpinnen in de firmware en de kant-en-klare releases (**ESP32-S3**) passen daarop. Met een ander ESP32-board bouw en werk je de firmware zelf bij; zie [Zelf bouwen](#zelf-bouwen-en-releases).
 
 ## Installeren
 

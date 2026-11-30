@@ -1,6 +1,6 @@
 # OpenChill [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-007ec6)](LICENSE)
 
-OpenChill is open-source ESPHome-firmware voor de **Quatt Chill**. Een kleine ESP32-controller op de RS485-poort van de Chill geeft je lokaal inzicht en lokale bediening, en laat de Chill samenwerken met je warmtepomp onder [OpenQuatt](https://github.com/OpenQuatt/OpenQuatt).
+OpenChill is open-source ESPHome-firmware voor de **Quatt Chill**. Een OpenQuatt [Heatpump Controller Q-edition](https://electropaultje.nl/product/heatpump-controller-q-edition/) op de RS485-poort van de Chill geeft je lokaal inzicht en lokale bediening, en laat de Chill samenwerken met je warmtepomp onder [OpenQuatt](https://github.com/OpenQuatt/OpenQuatt).
 
 > [!IMPORTANT]
 > OpenChill is een **open-sourceproject op best-effortbasis** in een **vroege, experimentele fase**. Ontwikkeling, documentatie en ondersteuning komen uit de community, naar beschikbare tijd; er is geen gegarandeerde responstijd of individuele ondersteuning. Een update van de fabrikant kan het protocol breken.
@@ -55,9 +55,9 @@ De master (OpenQuatt, of Home Assistant) beslist over de modus en bewaakt de ged
 
 ## Hardware
 
-Elke ESP32 met een 3V3 RS485-transceiver (bijvoorbeeld MAX3485), aangesloten op de user-interface-poort van het control board (`B / A / G / 12V`). Voeden kan uit de **12V** van die poort via een 12V→3V3 buck; een aparte voeding is niet nodig.
+OpenChill is gemaakt voor de OpenQuatt [Heatpump Controller Q-edition](https://electropaultje.nl/product/heatpump-controller-q-edition/). Sluit poort **MODBUS1** aan op de user-interface-poort van het control board van de Chill (`B / A / G / 12V`). De standaardpinnen in de firmware en de kant-en-klare releases (**ESP32-S3**) zijn op deze controller afgestemd, en hij werkt ook met de automatische updates.
 
-Een OpenQuatt [Heatpump Controller Q-edition](https://electropaultje.nl/product/heatpump-controller-q-edition/) werkt ook, via poort MODBUS1. Daar staan de standaardpinnen in de firmware op ingesteld. De kant-en-klare releases zijn voor de **ESP32-S3**; voor een andere ESP32 bouw je zelf (zie [Zelf bouwen](#zelf-bouwen-en-releases)).
+Een eigen ESP32-board kan ook, maar die firmware bouw en werk je zelf bij; zie [Zelf bouwen](#zelf-bouwen-en-releases).
 
 ## Installeren
 
@@ -152,6 +152,8 @@ Brandt de rode led niet terwijl de firmware draait, dan is hij waarschijnlijk ac
 2. Kopieer `secrets.yaml.example` naar `secrets.yaml`. Zet daar geen Wi-Fi in: dat stel je op het apparaat in, zodat het bij elke build bewaard blijft.
 3. Pas zo nodig de substitutions bovenin `chill-controller.yaml` aan: RS485-pinnen, leds, `board` voor een andere ESP32, `link_name`, `pump_speed_percent`.
 4. `esphome run chill-controller.yaml`.
+
+Een eigen board heeft een 3V3 RS485-transceiver nodig (bijvoorbeeld MAX3485) op de user-interface-poort van het control board; voeden kan uit de **12V** van die poort via een 12V→3V3 buck.
 
 **Release maken:** zet de nieuwe versie in `chill-controller.yaml` (`esphome.project.version`) en push een tag `vX.Y.Z` met hetzelfde nummer. De workflow [`release.yml`](.github/workflows/release.yml) controleert dat tag en versie gelijk zijn, bouwt de controller en de mock, en publiceert `factory.bin`, `ota.bin` en `openchill.manifest.json`. Controllers zien de update binnen 6 uur.
 

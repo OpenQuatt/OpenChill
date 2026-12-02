@@ -62,7 +62,7 @@ esphome:
   # Versie van deze firmware: OpenQuatt toont hem als "openchill-<versie>".
   project:
     name: openquatt.openchill
-    version: "0.4.6"
+    version: "0.4.7"
   includes:
     - include/oq_chill_link_logic.h
     - include/chill_link.h

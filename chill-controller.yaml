@@ -45,9 +45,9 @@ substitutions:
   status_led_red_inverted: "false"
   status_led_orange_inverted: "false"
   # Beginwaarde van "Pompsnelheid" (5-100 %; daarna instelbaar op de controllerpagina en
-  # bewaard). 50 % gaf op een eigen Chill genoeg flow als alleen zijn eigen pomp draait en is
-  # stiller dan de 100 % die het board na opstart gebruikt; 5 % gaf geen flow.
-  pump_speed_percent: "50"
+  # bewaard). 25 % gaf op een eigen Chill genoeg flow en trekt minder water weg uit de rest van
+  # de cv-kring dan 50 %; 5 % gaf geen flow. 100 % is wat het board na opstart gebruikt.
+  pump_speed_percent: "25"
   # Firmware-updates: het manifest van de laatste release op GitHub (zoals bij OpenQuatt).
   # De controller kijkt elke 6 uur; installeren doe je op de controllerpagina.
   update_manifest_url: "https://github.com/OpenQuatt/OpenChill/releases/latest/download/openchill.manifest.json"

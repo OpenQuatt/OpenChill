@@ -93,7 +93,7 @@ Als storing telt: het board antwoordt niet, een van de storingsregisters is niet
 | Aan-uit, Chill mode, Cooling / Heating target | de Chill rechtstreeks bedienen (zonder OpenQuatt, of via Home Assistant) |
 | **Ventilatorstand** | laag / normaal / hoog; gekoppeld bepaalt OpenQuatt de stand |
 | **Ventilator laag als compressor stilstaat** | standaard aan: geen koude lucht tijdens de wachttijd van de compressor |
-| **Pompsnelheid** | 5–100 %, standaard 50 %, bewaard (andere beginwaarde via substitution `pump_speed_percent`). Lager is stiller, maar geeft minder flow; zie hieronder |
+| **Pompsnelheid** | 5–100 %, standaard 25 %, bewaard (andere beginwaarde via substitution `pump_speed_percent`). Lager is stiller, maar geeft minder flow; zie hieronder |
 | **Doorstroomtest starten** / *Doorstroomtest* | de test los starten en het resultaat zien |
 | *Ontluchten* | de stand tijdens het ontluchten vanuit OpenQuatt |
 | **Vorstbewaking resetten** | de eigen vorstbewaking terugzetten, als de oorzaak verholpen is |
@@ -101,7 +101,7 @@ Als storing telt: het board antwoordt niet, een van de storingsregisters is niet
 | *Laatste stop* | wanneer en waarom de compressor het laatst stopte |
 | Diagnose | alle meetwaarden van het board, uptime en verbindingsverlies met OpenQuatt |
 
-**Pompsnelheid:** op 50 % stroomt er genoeg water door de Chill als alleen zijn eigen pomp draait. Op 5 % bleef de flowschakelaar open en stopte de Chill. Een lagere snelheid geeft bij verwarmen ook een koudere waterkant, en dus eerder vorstbeveiliging. Het board laat de pomp alleen draaien als de Chill actief is.
+**Pompsnelheid:** op 25 % stroomt er genoeg water door de Chill. Een hogere snelheid trekt meer water weg uit de rest van de cv-kring. Op 5 % bleef de flowschakelaar open en stopte de Chill. Een lagere snelheid geeft bij verwarmen ook een koudere waterkant, en dus eerder vorstbeveiliging. Het board laat de pomp alleen draaien als de Chill actief is.
 
 ## Doorstroomtest en ontluchten
 

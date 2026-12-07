@@ -62,7 +62,7 @@ esphome:
   # Versie van deze firmware: OpenQuatt toont hem als "openchill-<versie>".
   project:
     name: openquatt.openchill
-    version: "0.4.7"
+    version: "0.4.8"
   includes:
     - include/oq_chill_link_logic.h
     - include/chill_link.h
@@ -786,7 +786,7 @@ interval:
           const uint16_t protections =
               id(system_protections).has_state() ? static_cast<uint16_t>(id(system_protections).state) : 0;
           const auto guard = chill_guard_update(now, board_fresh, protections, id(compressor_on).state,
-                                                id(t7_temp).has_state() ? id(t7_temp).state : NAN);
+                                                chill_link_temp(board_fresh, id(t7_temp)), id(unit_on).state == 1);
           const bool guarded = guard != ChillGuardReason::NONE;
           if (guarded && id(unit_on).state == 1) id(unit_on).make_call().set_value(0).perform();
           // Doorstroomtest: OpenQuatt's command or the local button; a fault or the guard aborts it.
@@ -924,9 +924,15 @@ interval:
             // The controller's own frost guard holds the unit off: OpenQuatt treats it as a fault.
             const uint16_t protections =
                 fresh && id(system_protections).has_state() ? static_cast<uint16_t>(id(system_protections).state) : 0;
-            const bool guarded = chill_guard_state(now, protections) != ChillGuardReason::NONE;
-            status.fault = !fresh || nonzero(id(system_failures)) || nonzero(id(system_failures_2)) ||
-                           (id(operating_status).has_state() && id(operating_status).state == 9) || guarded;
+            const auto guard = chill_guard_state(now, protections);
+            const bool guarded = guard != ChillGuardReason::NONE;
+            const bool board_fault = fresh && (nonzero(id(system_failures)) || nonzero(id(system_failures_2)) ||
+                                               (id(operating_status).has_state() && id(operating_status).state == 9));
+            status.fault = !fresh || board_fault || guarded;
+            // Why, for OpenQuatt's Chill page (sent with the telemetry).
+            const bool protection_held = fresh && id(unit_on).state == 1 && id(operating_status).has_state() &&
+                                         id(operating_status).state == 7;
+            chill_attention_update(now, fresh, guard, board_fault, protection_held);
             status.water_out_c = fresh ? id(water_out_temp).state : NAN;
             status.tank = chill_link_tank(fresh, id(tank_present).state, id(tank_half).state, id(tank_full).state);
             // Same MAC suffix as the hostname, so OpenQuatt lists two controllers apart.
@@ -965,6 +971,9 @@ interval:
             t.flow_test = chill_flow_test().result;
             t.flow_test_s = chill_flow_test_seconds(now);
             t.purge = chill_purge_report();
+            t.attention = chill_attention().reason;
+            t.attention_min = chill_attention_minutes(now);
+            t.release_min = t.attention == oq_chill_link::Attention::FROST_PAUSE ? chill_guard_release_minutes(now) : -1;
             t.flags_valid = fresh;
             t.compressor = fresh && id(compressor_on).state;
             t.four_way = fresh && id(four_way_valve).state;

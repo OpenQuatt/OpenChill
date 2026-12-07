@@ -189,7 +189,13 @@ inline int32_t chill_link_count(bool fresh, esphome::sensor::Sensor* sensor) {
 // seen on our unit). Bit 12 is treated as a latched protection (not seen yet). The controller's
 // own, conservative rule: after a trip the unit stays off until the compressor has rested
 // for its minimum off time and T7 is warm again, and after two trips it stays off until 30
-// minutes after the first one (or until someone resets the guard).
+// minutes after the first one (or until someone resets the guard). It does not wait for the
+// board to drop the trip bit: on 2026-12-07 the board kept it for 25+ minutes with the unit
+// off and T7 at 24 degC, so the unit never came back. The board's own protection still
+// decides when the compressor may start again. Because the bit can stay up, a trip is also
+// counted when the board stops a run that began with the bit already up while the water side
+// is cold and the unit was still switched on (a stop the controller or OpenQuatt asked for is
+// no trip): a held bit cannot rise again to signal it.
 static constexpr uint16_t kProtAntifreezeTrip = 0x0800;    // bit 11
 static constexpr uint16_t kProtAntifreezeLatched = 0x1000;  // bit 12
 static constexpr uint32_t kGuardWindowMs = 30UL * 60UL * 1000UL;
@@ -205,6 +211,8 @@ struct ChillGuard {
   bool recovered = true;     // the last trip has cleared (compressor rested, T7 warm)
   bool compressor_seen = false;
   uint32_t compressor_on_ms = 0;  // last time the compressor ran
+  bool compressor_was_on = false;     // the compressor at the previous update
+  bool run_began_tripping = false;    // this run began with the bit up, and it has stayed up
 };
 
 inline ChillGuard& chill_guard() {
@@ -212,31 +220,44 @@ inline ChillGuard& chill_guard() {
   return guard;
 }
 
-inline void chill_guard_clear() { chill_guard() = ChillGuard{}; }
+// Forgets the trips, not what it saw: a trip bit the board still holds is not counted again.
+inline void chill_guard_clear() {
+  ChillGuard& g = chill_guard();
+  g.trips = 0;
+  g.first_trip_ms = 0;
+  g.recovered = true;
+}
 
-// Call every tick with fresh board data; stale data leaves the state as it is.
+// Call every tick with fresh board data; stale data leaves the state as it is. switched_on: the
+// unit's on/off setting as the controller last wrote it.
 inline ChillGuardReason chill_guard_update(uint32_t now_ms, bool fresh, uint16_t protections, bool compressor_on,
-                                           float t7_c) {
+                                           float t7_c, bool switched_on = true) {
   ChillGuard& g = chill_guard();
   if (fresh) {
     if (g.trips > 0 && static_cast<uint32_t>(now_ms - g.first_trip_ms) >= kGuardWindowMs) {
       g.trips = 0;  // the window has passed
     }
     const bool trip = (protections & kProtAntifreezeTrip) != 0;
-    if (trip && !g.tripping) {
+    if (compressor_on && !g.compressor_was_on) g.run_began_tripping = trip;
+    if (!trip) g.run_began_tripping = false;  // a later rise is an edge again
+    const bool cold = !isfinite(t7_c) || t7_c < kGuardT7ResumeC;
+    const bool held_trip = g.compressor_was_on && !compressor_on && g.run_began_tripping && cold && switched_on;
+    if ((trip && !g.tripping) || held_trip) {
+      g.run_began_tripping = false;  // one trip, one count (also when an edge comes first)
       if (g.trips == 0) g.first_trip_ms = now_ms;
       if (g.trips < 2) g.trips++;
       g.recovered = false;
       ESP_LOGW("chill-guard", "Antifreeze protection tripped (%u in 30 min): Chill held off", g.trips);
     }
     g.tripping = trip;
+    g.compressor_was_on = compressor_on;
     if (compressor_on) {
       g.compressor_seen = true;
       g.compressor_on_ms = now_ms;
     }
     const bool rested = !compressor_on &&
                         (!g.compressor_seen || static_cast<uint32_t>(now_ms - g.compressor_on_ms) >= kGuardCompressorOffMs);
-    if (!g.recovered && !trip && rested && (!isfinite(t7_c) || t7_c >= kGuardT7ResumeC)) g.recovered = true;
+    if (!g.recovered && rested && (!isfinite(t7_c) || t7_c >= kGuardT7ResumeC)) g.recovered = true;
     if ((protections & kProtAntifreezeLatched) != 0) return ChillGuardReason::LATCHED;
   }
   if (g.trips >= 2 && static_cast<uint32_t>(now_ms - g.first_trip_ms) < kGuardWindowMs) return ChillGuardReason::TWO_TRIPS;
@@ -250,6 +271,14 @@ inline ChillGuardReason chill_guard_state(uint32_t now_ms, uint16_t protections)
   return chill_guard_update(now_ms, false, 0, false, NAN);
 }
 
+// Whole minutes (rounded up) until the two-trip pause ends; -1 when there is none.
+inline int32_t chill_guard_release_minutes(uint32_t now_ms) {
+  const ChillGuard& g = chill_guard();
+  const uint32_t elapsed = static_cast<uint32_t>(now_ms - g.first_trip_ms);
+  if (g.trips < 2 || elapsed >= kGuardWindowMs) return -1;
+  return static_cast<int32_t>((kGuardWindowMs - elapsed + 59999UL) / 60000UL);
+}
+
 inline const char* chill_guard_text(ChillGuardReason reason) {
   switch (reason) {
     case ChillGuardReason::AFTER_TRIP:
@@ -261,6 +290,52 @@ inline const char* chill_guard_text(ChillGuardReason reason) {
     default:
       return "geen";
   }
+}
+
+// --- Attention for OpenQuatt: why the unit is held off or waits ----------------------------
+// OpenQuatt shows it with what the owner can do; it decides on the fault flag only.
+struct ChillAttention {
+  oq_chill_link::Attention reason = oq_chill_link::Attention::NONE;
+  uint32_t since_ms = 0;
+};
+
+inline ChillAttention& chill_attention() {
+  static ChillAttention attention;
+  return attention;
+}
+
+// Call every status tick. protection_held: the unit was switched on but its board holds a
+// temporary protection (operating status 7) and does not start.
+inline oq_chill_link::Attention chill_attention_update(uint32_t now_ms, bool fresh, ChillGuardReason guard,
+                                                       bool board_fault, bool protection_held) {
+  using oq_chill_link::Attention;
+  Attention reason = Attention::NONE;
+  if (!fresh) {
+    reason = Attention::UNIT_SILENT;
+  } else if (guard == ChillGuardReason::LATCHED) {
+    reason = Attention::UNIT_LOCKED;
+  } else if (board_fault) {
+    reason = Attention::UNIT_FAULT;
+  } else if (guard == ChillGuardReason::TWO_TRIPS) {
+    reason = Attention::FROST_PAUSE;
+  } else if (guard == ChillGuardReason::AFTER_TRIP) {
+    reason = Attention::FROST_WAIT;
+  } else if (protection_held) {
+    reason = Attention::UNIT_PROTECTION;
+  }
+  ChillAttention& a = chill_attention();
+  if (reason != a.reason) {
+    a.reason = reason;
+    a.since_ms = now_ms;
+  }
+  return reason;
+}
+
+// Whole minutes the current attention has lasted; -1 when there is nothing to report.
+inline int32_t chill_attention_minutes(uint32_t now_ms) {
+  const ChillAttention& a = chill_attention();
+  if (a.reason == oq_chill_link::Attention::NONE) return -1;
+  return static_cast<int32_t>(static_cast<uint32_t>(now_ms - a.since_ms) / 60000UL);
 }
 
 // --- Diagnostics: why the compressor last stopped, and lost OpenQuatt links -------------

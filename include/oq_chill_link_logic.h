@@ -70,6 +70,11 @@
 //   49  1  flow test state (FlowTest); optional (appended field, missing = not supported)
 //   50  1  flow test seconds running; optional (appended field)
 //   51  1  purge state (PurgeState); optional (appended field, missing = not supported)
+//   52  1  attention (Attention): why the unit is held off or waits; optional (appended field,
+//             missing = not supported)
+//   53  2  minutes the attention has lasted (0xffff = unknown); optional (appended field)
+//   55  2  minutes until the controller releases the unit by itself (0xffff = not on a
+//             timer); optional (appended field)
 //
 // A receiver applies a payload only from an authentic frame of a bound peer
 // session with a new sequence number. It binds a peer session (a nonce it has not
@@ -133,6 +138,20 @@ enum class PurgeState : uint8_t {
   STOPPING = 1,  // waiting for the compressor to stop
   VALVE_CLOSED = 2,
   VALVE_OPEN = 3,
+  UNSUPPORTED = 0xff,
+};
+// Why the controller holds the unit off or the unit waits, as the controller judges it from
+// its own reading of the unit (abstract). Display only: OpenQuatt decides on the fault flag.
+// UNSUPPORTED: older firmware. A value a receiver does not know yet comes from newer firmware;
+// it is kept as it is, so the receiver can tell it apart from older firmware.
+enum class Attention : uint8_t {
+  NONE = 0,
+  UNIT_SILENT = 1,      // the controller gets no answer from the unit (fault)
+  UNIT_FAULT = 2,       // the unit reports a fault (fault)
+  UNIT_LOCKED = 3,      // the unit locked itself after repeated protections; a power cycle clears it (fault)
+  FROST_WAIT = 4,       // after a frost protection: off until the unit has rested and its water side is warm (fault)
+  FROST_PAUSE = 5,      // after repeated frost protections: off until a fixed time (fault)
+  UNIT_PROTECTION = 6,  // the unit holds a temporary protection and does not start yet (no fault)
   UNSUPPORTED = 0xff,
 };
 
@@ -397,12 +416,15 @@ struct Telemetry {
   int32_t fan_target_rpm = -1;
   int32_t pump_rpm = -1;
   int32_t humidity_pct = -1;
-  int32_t eev_pct = -1;                        // expansion valve opening (appended field)
-  FlowTest flow_test = FlowTest::UNSUPPORTED;  // appended field
-  int32_t flow_test_s = -1;                    // seconds the flow test has run (appended field)
-  PurgeState purge = PurgeState::UNSUPPORTED;  // appended field
-  FanMode fan_mode = FanMode::DEFAULT;         // the active preset; DEFAULT = unknown
-  bool flags_valid = false;                    // the three relay flags below are known
+  int32_t eev_pct = -1;                          // expansion valve opening (appended field)
+  FlowTest flow_test = FlowTest::UNSUPPORTED;    // appended field
+  int32_t flow_test_s = -1;                      // seconds the flow test has run (appended field)
+  PurgeState purge = PurgeState::UNSUPPORTED;    // appended field
+  Attention attention = Attention::UNSUPPORTED;  // appended field
+  int32_t attention_min = -1;                    // minutes the attention has lasted (appended field)
+  int32_t release_min = -1;                      // minutes until the controller releases the unit (appended field)
+  FanMode fan_mode = FanMode::DEFAULT;           // the active preset; DEFAULT = unknown
+  bool flags_valid = false;                      // the three relay flags below are known
   bool compressor = false;
   bool four_way = false;  // reversed: heating
   bool solenoid = false;
@@ -530,7 +552,7 @@ inline size_t encode_command(const Header& h, const Command& c, const Key& key, 
 }
 
 inline size_t encode_telemetry(const Header& h, const Telemetry& t, const Key& key, uint8_t* out, size_t cap) {
-  if (out == nullptr || cap < kMinTelemetryFrameLen + 4) return 0;
+  if (out == nullptr || cap < kMinTelemetryFrameLen + 9) return 0;
   write_header(h, FrameType::TELEMETRY, out);
   size_t p = kHeaderLen;
   const float temps[] = {t.water_in_c, t.room_c, t.air_coil_c, t.discharge_c, t.suction_c, t.suction_bar};
@@ -554,6 +576,12 @@ inline size_t encode_telemetry(const Header& h, const Telemetry& t, const Key& k
   out[p++] = static_cast<uint8_t>(t.flow_test);
   out[p++] = t.flow_test_s < 0 ? 0 : static_cast<uint8_t>(t.flow_test_s > 255 ? 255 : t.flow_test_s);
   out[p++] = static_cast<uint8_t>(t.purge);
+  out[p++] = static_cast<uint8_t>(t.attention);
+  // Minutes use the rpm fields' coding: 0xffff = unknown.
+  put_u16(out + p, encode_rpm(t.attention_min));
+  p += 2;
+  put_u16(out + p, encode_rpm(t.release_min));
+  p += 2;
   append_tag(out, p, key);
   return p + kTagLen;
 }
@@ -666,6 +694,18 @@ inline Parse parse_telemetry(const uint8_t* buf, size_t len, Telemetry& out) {
     const uint8_t purge = buf[p++];
     out.purge = purge <= static_cast<uint8_t>(PurgeState::VALVE_OPEN) ? static_cast<PurgeState>(purge)
                                                                       : PurgeState::UNSUPPORTED;
+  }
+  if (p < body_end) {
+    const uint8_t attention = buf[p++];
+    out.attention = static_cast<Attention>(attention);
+  }
+  if (body_end - p >= 2) {
+    out.attention_min = out.attention != Attention::UNSUPPORTED ? decode_rpm(get_u16(buf + p)) : -1;
+    p += 2;
+  }
+  if (body_end - p >= 2) {
+    out.release_min = out.attention != Attention::UNSUPPORTED ? decode_rpm(get_u16(buf + p)) : -1;
+    p += 2;
   }
   return Parse::OK;
 }
@@ -946,6 +986,37 @@ inline size_t master_build_command(Master& m, size_t slot, Mode mode, float setp
   return encode_command(h, c, s.key, out, cap);
 }
 
+// Flow test request per slot. The controller aborts a run as soon as the request drops, and
+// starts the next run only after it saw the request off; it keeps the last outcome until then.
+// It looks at the latest command it accepted once per command interval, on its own clock. So
+// once a request is on the air it stays on in every command, and a new request (also a retry
+// right after a result) waits for this many commands without it: even with one of them lost,
+// the request is off for longer than one of the controller's intervals.
+constexpr uint8_t kFlowTestRearmCommands = 3;
+
+struct FlowTestGate {
+  bool on_air = false;   // the last command that went out carried the request
+  uint8_t off_sent = 0;  // commands that went out without it since (saturates)
+};
+
+// Whether the next command carries the request, given that the operator wants a flow test.
+inline bool flow_test_gate_request(const FlowTestGate& g, bool wanted) {
+  return wanted && (g.on_air || g.off_sent >= kFlowTestRearmCommands);
+}
+
+// Records a command that actually went out.
+inline void flow_test_gate_sent(FlowTestGate& g, bool flow_test) {
+  g.on_air = flow_test;
+  if (flow_test)
+    g.off_sent = 0;
+  else if (g.off_sent < kFlowTestRearmCommands)
+    g.off_sent++;
+}
+
+// The operator's request ended (switched off, result reported or timed out). The next request
+// is a new run even when no command went out in between.
+inline void flow_test_gate_end(FlowTestGate& g) { g.on_air = false; }
+
 inline size_t json_append(char* out, size_t cap, size_t at, const char* text) {
   const size_t n = strlen(text);
   if (at + n >= cap) return 0;
@@ -1019,9 +1090,10 @@ inline size_t json_append_uint(char* out, size_t cap, size_t at, uint32_t value)
 
 // Renders telemetry for the web UI as a compact object with short keys; unknown values are
 // left out: {"wi":19.0,"rt":10.8,"ac":31.4,"td":62.5,"ts":-3.2,"ps":2.7,"fr":812,"ft":820,
-// "pr":4910,"rh":48,"ev":40,"fm":"normal","co":1,"4w":1,"sv":1,"xt":1,"xs":42,"pg":0}. xt is the flow
-// test state (FlowTest) and xs its seconds, pg the purge state (PurgeState); each left out when
-// unsupported. Returns 0 if it does not fit.
+// "pr":4910,"rh":48,"ev":40,"fm":"normal","co":1,"4w":1,"sv":1,"xt":1,"xs":42,"pg":0,"at":5,"am":12,
+// "aw":18}. xt is the flow test state (FlowTest) and xs its seconds, pg the purge state (PurgeState),
+// at the attention (Attention) with am its minutes and aw the minutes until release; each left out
+// when unsupported or unknown. Returns 0 if it does not fit.
 inline size_t telemetry_json(const Telemetry& t, char* out, size_t cap) {
   if (out == nullptr || cap < 3) return 0;
   size_t at = json_append(out, cap, 0, "{");
@@ -1075,28 +1147,45 @@ inline size_t telemetry_json(const Telemetry& t, char* out, size_t cap) {
     key("pg");
     if (at) at = json_append_uint(out, cap, at, static_cast<uint32_t>(t.purge));
   }
+  if (t.attention != Attention::UNSUPPORTED) {
+    key("at");
+    if (at) at = json_append_uint(out, cap, at, static_cast<uint32_t>(t.attention));
+    if (t.attention_min >= 0) {
+      key("am");
+      if (at) at = json_append_uint(out, cap, at, static_cast<uint32_t>(t.attention_min));
+    }
+    if (t.release_min >= 0) {
+      key("aw");
+      if (at) at = json_append_uint(out, cap, at, static_cast<uint32_t>(t.release_min));
+    }
+  }
   if (at) at = json_append(out, cap, at, "}");
   return at;
 }
 
-// Renders the discovered controllers, sorted by id, as
+// Renders the discovered controllers, paired ones first and each group sorted by id, as
 // [{"id":"a0b1c2d3e4f5","name":"…","fw":"…","slot":0,"ip":"192.168.1.20"},…]
 // (slot 0 = not paired). "up":1 follows "fw" only when the controller reports a firmware
 // update, so the list stays within the budget. The address comes from an unauthenticated beacon: it only
 // helps the user find the controller's own page. Entries that would push the text
-// past `cap` are left out.
+// past `cap` are left out; paired controllers come first so they always keep their entry.
 inline size_t discovery_json(const Master& m, char* out, size_t cap) {
   if (out == nullptr || cap < 3) return 0;
   const DiscoveredPeer* order[kMaxDiscovered];
+  bool paired[kMaxDiscovered];
   size_t count = 0;
   for (const DiscoveredPeer& entry : m.discovered) {
     if (!entry.used) continue;
+    const bool entry_paired = master_slot_of(m, entry.id) >= 0;
     size_t at = count++;
-    while (at > 0 && memcmp(order[at - 1]->id.bytes, entry.id.bytes, kIdLen) > 0) {
+    while (at > 0 && (paired[at - 1] < entry_paired || (paired[at - 1] == entry_paired &&
+                                                        memcmp(order[at - 1]->id.bytes, entry.id.bytes, kIdLen) > 0))) {
       order[at] = order[at - 1];
+      paired[at] = paired[at - 1];
       at--;
     }
     order[at] = &entry;
+    paired[at] = entry_paired;
   }
   size_t len = 1;
   out[0] = '[';

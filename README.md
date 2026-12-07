@@ -81,9 +81,20 @@ OpenChill spreekt het **chill-link**-protocol van OpenQuatt (UDP-poort 18530 op 
 Gekoppeld stuurt OpenQuatt elke 2 s een geauthenticeerd commando: modus, doeltemperatuur en ventilatorstand. De controller meldt terug:
 
 - **status:** actieve modus, flow, of de compressor draait, storing, water uit, waterbak, naam, firmwareversie en of er een update is;
-- **meetwaarden** voor de Chill-pagina van OpenQuatt, zolang OpenQuatt hem aanstuurt: water in, ruimte, luchtspiraal, pers- en zuiggas, zuigdruk, ventilator- en pomptoerental, luchtvochtigheid, ventilatorstand, klepstanden, expansieventiel en de stand van doorstroomtest en ontluchten.
+- **meetwaarden** voor de Chill-pagina van OpenQuatt, zolang OpenQuatt hem aanstuurt: water in, ruimte, luchtspiraal, pers- en zuiggas, zuigdruk, ventilator- en pomptoerental, luchtvochtigheid, ventilatorstand, klepstanden, expansieventiel, de stand van doorstroomtest en ontluchten, en waarom de Chill uit staat of wacht (zie hieronder).
 
 Als storing telt: het board antwoordt niet, een van de storingsregisters is niet 0, bedrijfsstatus 9, of de vorstbewaking houdt de Chill uit. OpenQuatt houdt de Chill dan uit.
+
+Bij de meetwaarden stuurt de controller ook de **reden** mee, met hoe lang die al speelt. OpenQuatt toont die op de Chill-kaart met wat je kunt doen. Er zijn zes redenen:
+
+| Reden | Wanneer | Storing? |
+|---|---|---|
+| geen antwoord | het board antwoordt niet over RS485 | ja |
+| storing van de unit | een storingsregister is niet 0, of bedrijfsstatus 9 | ja |
+| vergrendeld | het board meldt een vergrendelde beveiliging (bit 12) | ja |
+| wacht na vorstbeveiliging | de vorstbewaking houdt de Chill uit tot hij gerust heeft en de waterkant warm is | ja |
+| pauze na 2x vorst | de vorstbewaking houdt de Chill uit tot 30 minuten na de eerste keer; de controller stuurt mee hoeveel minuten dat nog is | ja |
+| wacht op een beveiliging | de Chill staat aan, maar het board houdt een tijdelijke beveiliging vast (bedrijfsstatus 7, bijvoorbeeld bij te weinig flow) | nee |
 
 ## De webpagina van de controller
 
@@ -96,7 +107,7 @@ Als storing telt: het board antwoordt niet, een van de storingsregisters is niet
 | **Pompsnelheid** | 5–100 %, standaard 10 %, bewaard (andere beginwaarde via substitution `pump_speed_percent`). Lager is stiller, maar geeft minder flow; zie hieronder |
 | **Doorstroomtest starten** / *Doorstroomtest* | de test los starten en het resultaat zien |
 | *Ontluchten* | de stand tijdens het ontluchten vanuit OpenQuatt |
-| **Vorstbewaking resetten** | de eigen vorstbewaking terugzetten, als de oorzaak verholpen is |
+| **Vorstbewaking resetten** | de eigen vorstbewaking terugzetten, als de oorzaak verholpen is. Een vorstbit die het board nog vasthoudt, telt daarna niet opnieuw |
 | **Firmware** (onderaan) | versie en updates; zie [Firmware-updates](#firmware-updates) |
 | *Laatste stop* | wanneer en waarom de compressor het laatst stopte |
 | Diagnose | alle meetwaarden van het board, uptime en verbindingsverlies met OpenQuatt |
@@ -116,7 +127,7 @@ Afbreken, een storing, de vorstbewaking of een herstart zetten het board direct 
 
 - **Fail-safe:** zwijgt OpenQuatt langer dan 30 s, dan zet de controller de Chill uit. Zonder OpenQuatt-koppeling geldt de Home Assistant-watchdog: weg langer dan `watchdog_timeout` (standaard 150 s) betekent uit.
 - **Na een herstart** staat de Chill eerst uit en de handmatige modus van het board terug op normaal.
-- **Vorstbewaking:** bij verwarmen verdampt de waterkant. Stopt het board de compressor met een vorstbeveiliging, dan houdt de controller de Chill uit tot de compressor 3 minuten rust heeft gehad en de waterkant (T7) weer minstens 7 °C is. Na twee keer blijft hij uit tot 30 minuten na de eerste keer. Meldt het board een vergrendelde beveiliging (beveiligingen bit 12; op onze unit nog niet gezien), dan blijft de Chill uit zolang die staat.
+- **Vorstbewaking:** bij verwarmen verdampt de waterkant. Stopt het board de compressor met een vorstbeveiliging, dan houdt de controller de Chill uit tot de compressor 3 minuten rust heeft gehad en de waterkant (T7) weer minstens 7 °C is. Hij wacht niet tot het board zijn vorstbit wist: op een eigen Chill hield het board die bit ruim 25 minuten vast terwijl de waterkant al 24 °C was. Wanneer de compressor weer start, beslist het board daarna zelf. Omdat de bit kan blijven staan, telt de controller het ook als vorstbeveiliging als het board een run stopt die met de bit al aan begon, terwijl de waterkant koud is (T7 onder 7 °C of onbekend). Na twee keer blijft hij uit tot 30 minuten na de eerste keer. Meldt het board een vergrendelde beveiliging (beveiligingen bit 12; op onze unit nog niet gezien), dan blijft de Chill uit zolang die staat.
 - **Het board blijft de baas:** OpenChill schrijft alleen aan/uit, modus, doeltemperaturen, ventilatorstand, pompsnelheid en (voor de doorstroomtest en het ontluchten) de handmatige modus met alleen de klep aan de waterkant.
 
 ## Firmware-updates

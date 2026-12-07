@@ -39,6 +39,12 @@ jobs:
       - name: Prepare placeholder secrets
         run: cp secrets.yaml.example secrets.yaml
 
+      # Every version gets its own release notes (docs/releasing.md); write them with the bump.
+      - name: Check release notes for this version
+        run: |
+          VERSION=$(sed -n 's/^    version: "\(.*\)"$/\1/p' chill-controller.yaml | head -n1)
+          test -s "docs/releases/v${VERSION}.md" || { echo "docs/releases/v${VERSION}.md is missing" >&2; exit 1; }
+
       - name: Validate config
         run: esphome config chill-controller.yaml
 

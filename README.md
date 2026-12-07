@@ -166,7 +166,7 @@ Brandt de rode led niet terwijl de firmware draait, dan is hij waarschijnlijk ac
 
 Een eigen board heeft een 3V3 RS485-transceiver nodig (bijvoorbeeld MAX3485) op de user-interface-poort van het control board; voeden kan uit de **12V** van die poort via een 12V→3V3 buck.
 
-**Release maken:** zet de nieuwe versie in `chill-controller.yaml` (`esphome.project.version`) en push een tag `vX.Y.Z` met hetzelfde nummer. De workflow [`release.yml`](.github/workflows/release.yml) controleert dat tag en versie gelijk zijn, bouwt de controller en de mock, en publiceert `factory.bin`, `ota.bin` en `openchill.manifest.json`. Controllers zien de update binnen 6 uur.
+**Release maken:** zet de nieuwe versie in `chill-controller.yaml` (`esphome.project.version`), schrijf de release notes in `docs/releases/vX.Y.Z.md` en push een tag `vX.Y.Z` met hetzelfde nummer. De workflow [`release.yml`](.github/workflows/release.yml) controleert dat tag en versie gelijk zijn, bouwt de controller en de mock, en publiceert `factory.bin`, `ota.bin` en `openchill.manifest.json` met die notes. Controllers zien de update binnen 6 uur. De stappen en de richtlijnen voor de notes staan in [`docs/releasing.md`](docs/releasing.md).
 
 ## Documentatie
 

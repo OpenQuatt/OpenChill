@@ -1,0 +1,59 @@
+# Opstarttoon op de buzzer van de OpenChill-printplaat (KLJ-5020, passieve magnetische buzzer).
+# Speelt een kort melodietje zodra de Chill stroom krijgt. Na een firmware-update of een
+# herstart blijft hij stil (alleen bij een power-on reset). Uit te zetten met "Opstarttoon".
+#
+# Gebruik: zet in chill-controller.yaml onder substitutions de pin, bv. buzzer_pin: "GPIO10",
+# en neem dit pakket op:
+#   packages:
+#     buzzer: !include buzzer.yaml
+#
+# De KLJ-5020 heeft een blokgolf nodig (geen gelijkspanning) en trekt tot 110 mA, dus via een
+# transistor met een diode over de buzzer, op 3,3 V (max 4 V). Hij is het luidst rond 4 kHz en
+# 10 tot 15 dB zachter onder 3,5 kHz; daarom speelt de melodie in octaaf 7 en eindigt hij op
+# B7 (3951 Hz), vlak bij die piek.
+
+substitutions:
+  # Melodie in RTTTL (octaaf 4-7): duur, noot, eventueel # en octaaf, een punt voor 1,5x zo lang.
+  # "Dansje" in B groot: D# F# D# G# A# B in een kort-lang ritme. Elke korte noot klinkt 3/4 van
+  # zijn duur met een rustje erachter (bv. 32d#.,64p), zodat de melodie huppelt.
+  startup_melody: "dansje:d=16,o=7,b=140:32d#.,64p,16f#.,32p,32d#.,64p,16g#.,32p,32a#.,64p,4b"
+  # Volume = duty cycle van de blokgolf: 0.5 is het luidst (zo meet de datasheet), lager is zachter.
+  buzzer_volume: "0.5"
+
+esphome:
+  on_boot:
+    - priority: 200
+      then:
+        - if:
+            condition:
+              lambda: "return esp_reset_reason() == ESP_RST_POWERON && id(startup_tone_enabled).state;"
+            then:
+              - rtttl.play: "${startup_melody}"
+
+output:
+  - platform: ledc
+    id: buzzer_output
+    pin: ${buzzer_pin}
+    frequency: 4000Hz
+
+rtttl:
+  id: buzzer
+  output: buzzer_output
+  gain: ${buzzer_volume}
+
+switch:
+  - platform: template
+    id: startup_tone_enabled
+    name: "Opstarttoon"
+    icon: mdi:music-note
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
+button:
+  - platform: template
+    name: "Opstarttoon afspelen"
+    icon: mdi:play
+    entity_category: config
+    on_press:
+      - rtttl.play: "${startup_melody}"

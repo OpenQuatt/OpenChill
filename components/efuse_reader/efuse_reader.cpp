@@ -51,7 +51,7 @@ void EFuseReader::setup() {
     return;
   }
 
-  ESP_LOGD(TAG, "eFuse: 0x%08X" PRIX32, efuse_value);
+  ESP_LOGD(TAG, "eFuse: 0x%08" PRIX32, efuse_value);
 
   for (auto &field : fields_) {
 
@@ -65,7 +65,7 @@ void EFuseReader::setup() {
 
     ESP_LOGI(
         TAG,
-        "Field at bit %u (%u bits): %u" PRIu32,
+        "Field at bit %u (%u bits): %" PRIu32,
         field.start,
         field.length,
         value

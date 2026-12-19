@@ -13,24 +13,28 @@ light:
     effects:
       - addressable_rainbow:
   - platform: partition
+    id: led_water_level
     name: "Light water level"
     segments:
       - id: sk6805_chain
         from: 0
         to: 0
   - platform: partition
+    id: led_warning
     name: "Light Warning"
     segments:
       - id: sk6805_chain
         from: 1
         to: 1
   - platform: partition
+    id: led_wifi
     name: "Light Wifi"
     segments:
       - id: sk6805_chain
         from: 2
         to: 2
   - platform: partition
+    id: led_button
     name: "Light button"
     segments:
       - id: sk6805_chain

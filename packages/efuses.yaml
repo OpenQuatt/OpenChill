@@ -26,7 +26,7 @@ text_sensor:
     name: Hardware serial number
     lambda: |-
       return {esphome::str_sprintf(
-          "EP_HPC_C%d_%d_B%d_%04d",
+          "EP_HPC_C_V%d_%d_B%d_%04d",
           static_cast<int>(id(hardware_major).state),
           static_cast<int>(id(hardware_minor).state),
           static_cast<int>(id(hardware_batch).state),

@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include <cmath>
+
 // OpenQuatt <-> Chill controller link protocol ("chill link", version 1).
 //
 // OpenQuatt coordinates external Chill cooling units over the local network. This
@@ -433,7 +435,7 @@ struct Telemetry {
 enum class Parse : uint8_t { OK = 0, FOREIGN, MALFORMED };
 
 inline int16_t encode_deci(float celsius) {
-  if (!isfinite(celsius)) return 0;
+  if (!std::isfinite(celsius)) return 0;
   float deci = celsius * 10.0f;
   if (deci > 32000.0f) deci = 32000.0f;
   if (deci < -32000.0f) deci = -32000.0f;
@@ -444,7 +446,7 @@ inline float decode_deci(uint16_t raw) { return static_cast<float>(static_cast<i
 
 // Telemetry values carry an explicit "unknown" instead of a validity flag per field.
 inline uint16_t encode_deci_or_unknown(float value) {
-  if (!isfinite(value)) return static_cast<uint16_t>(kUnknownDeci);
+  if (!std::isfinite(value)) return static_cast<uint16_t>(kUnknownDeci);
   const int16_t deci = encode_deci(value);
   return static_cast<uint16_t>(deci == kUnknownDeci ? kUnknownDeci + 1 : deci);
 }
@@ -511,7 +513,7 @@ inline size_t encode_status(const Header& h, const Status& s, const Key& key, ui
   if (out == nullptr || cap < body + kTagLen || static_cast<uint8_t>(s.active_mode) > 2) return 0;
   write_header(h, FrameType::STATUS, out);
   size_t p = kHeaderLen;
-  const bool water_valid = isfinite(s.water_out_c);
+  const bool water_valid = std::isfinite(s.water_out_c);
   out[p++] = static_cast<uint8_t>(s.active_mode);
   const uint8_t tank = static_cast<uint8_t>(s.tank) <= 4 ? static_cast<uint8_t>(s.tank) : 0;
   out[p++] = static_cast<uint8_t>((s.flow_ok ? 0x01 : 0) | (s.fault ? 0x02 : 0) | (water_valid ? 0x04 : 0) |
@@ -529,7 +531,7 @@ inline size_t encode_status(const Header& h, const Status& s, const Key& key, ui
 // A command enables the controller only for a real mode with a finite setpoint.
 inline size_t encode_command(const Header& h, const Command& c, const Key& key, uint8_t* out, size_t cap) {
   if (out == nullptr || cap < kCommandFrameLen || static_cast<uint8_t>(c.mode) > 2) return 0;
-  const bool enable = c.enable && c.mode != Mode::OFF && isfinite(c.setpoint_c);
+  const bool enable = c.enable && c.mode != Mode::OFF && std::isfinite(c.setpoint_c);
   write_header(h, FrameType::COMMAND, out);
   size_t p = kHeaderLen;
   memcpy(out + p, c.target.bytes, kIdLen);
@@ -1111,7 +1113,7 @@ inline size_t telemetry_json(const Telemetry& t, char* out, size_t cap) {
   } decis[] = {{"wi", t.water_in_c},  {"rt", t.room_c},    {"ac", t.air_coil_c},
                {"td", t.discharge_c}, {"ts", t.suction_c}, {"ps", t.suction_bar}};
   for (const auto& field : decis) {
-    if (!isfinite(field.value)) continue;
+    if (!std::isfinite(field.value)) continue;
     key(field.name);
     if (at) at = json_append_deci(out, cap, at, field.value);
   }

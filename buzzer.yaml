@@ -34,7 +34,7 @@ output:
   - platform: ledc
     id: buzzer_output
     pin: ${buzzer_pin}
-    frequency: 4000Hz
+    frequency: 2000Hz
 
 rtttl:
   id: buzzer

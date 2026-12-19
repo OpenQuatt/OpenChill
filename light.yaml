@@ -1,0 +1,38 @@
+light:
+  - platform: esp32_rmt_led_strip
+    name: sk6805_chain
+    id: sk6805_chain
+    pin: GPIO2
+    num_leds: 7
+    channel_colors: GRB
+    bit0_high: 320ns
+    bit0_low: 880ns
+    bit1_high: 740ns
+    bit1_low: 460ns
+    reset_low: 250us
+    effects:
+      - addressable_rainbow:
+  - platform: partition
+    name: "Light water level"
+    segments:
+      - id: sk6805_chain
+        from: 0
+        to: 0
+  - platform: partition
+    name: "Light Warning"
+    segments:
+      - id: sk6805_chain
+        from: 1
+        to: 1
+  - platform: partition
+    name: "Light Wifi"
+    segments:
+      - id: sk6805_chain
+        from: 2
+        to: 2
+  - platform: partition
+    name: "Light button"
+    segments:
+      - id: sk6805_chain
+        from: 3
+        to: 6

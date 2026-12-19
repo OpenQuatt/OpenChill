@@ -26,9 +26,10 @@
 substitutions:
   name: chill-controller
   # RS485-pinnen (default = HCQ MODBUS1, zodat je nu al kunt testen; pas aan voor je eigen board)
-  rs485_tx_pin: "GPIO40"
-  rs485_rx_pin: "GPIO42"
-  rs485_de_pin: "GPIO41"
+  rs485_tx_pin: "GPIO11"
+  rs485_rx_pin: "GPIO13"
+  rs485_mode_pin: "GPIO12"
+  buzzer_pin: "GPIO38"
   modbus_address: "0x02"
   poll_interval: "5s"
   # Fail-safe: zet de Chill uit als de master (HA/OpenQuatt) langer dan dit weg is.
@@ -39,11 +40,11 @@ substitutions:
   # Leeg = per apparaat een gegenereerde code (aanbevolen); of zet hier een vaste code.
   pairing_code: ""
   # Status-leds (default = HCQ: geel/oranje GPIO1, rood GPIO2; pas aan voor je eigen board).
-  status_led_red_pin: "GPIO2"
-  status_led_orange_pin: "GPIO1"
+  # status_led_red_pin: "GPIO2"
+  # status_led_orange_pin: "GPIO1"
   # true als een led actief-laag is (gaat aan bij een lage pin).
-  status_led_red_inverted: "false"
-  status_led_orange_inverted: "false"
+  #status_led_red_inverted: "false"
+  #status_led_orange_inverted: "false"
   # Beginwaarde van "Pompsnelheid" (5-100 %; daarna instelbaar op de controllerpagina en
   # bewaard). Met de inlaat op de aanvoer duwen de pompen van de warmtepomp het meeste water door
   # de Chill; op een eigen Chill gaven 5, 10 en 25 % genoeg flow, ook met die pompen uit. 10 % houdt
@@ -52,6 +53,11 @@ substitutions:
   # Firmware-updates: het manifest van de laatste release op GitHub (zoals bij OpenQuatt).
   # De controller kijkt elke 6 uur; installeren doe je op de controllerpagina.
   update_manifest_url: "https://github.com/OpenQuatt/OpenChill/releases/latest/download/openchill.manifest.json"
+
+packages:
+  - !include light.yaml
+  - !include efuses.yaml
+  - !include buzzer.yaml
 
 esphome:
   name: ${name}
@@ -67,9 +73,9 @@ esphome:
     - include/oq_chill_link_logic.h
     - include/chill_link.h
   on_boot:
-    - priority: 200   # na het initialiseren van de GPIO-uitgangen (die starten 'uit')
-      then:
-        - output.turn_on: led_red   # firmware draait
+    # - priority: 200   # na het initialiseren van de GPIO-uitgangen (die starten 'uit')
+    #   then:
+    #     - output.turn_on: led_red   # firmware draait
     - priority: -100
       then:
         - delay: 10s
@@ -78,9 +84,13 @@ esphome:
         - number.set: { id: board_operating_mode, value: 0 }    # normale regeling van het board
 
 esp32:
-  board: esp32-s3-devkitc-1   # pas aan naar je ESP (bv. esp32-c3-devkitm-1)
+  variant: esp32s3
+  flash_size: 16MB
   framework:
     type: esp-idf
+
+psram:
+  mode: octal
 
 logger:
   level: INFO
@@ -233,7 +243,7 @@ uart:
 modbus:
   id: mod_bus
   uart_id: uart_bus
-  flow_control_pin: ${rs485_de_pin}
+  flow_control_pin: ${rs485_mode_pin}
 
 modbus_controller:
   - id: chill
@@ -661,17 +671,17 @@ switch:
 
 # ---------------- STATUS-LEDS ----------------
 # Rood: brandt zodra de firmware draait. Oranje: brandt zolang de Chill aan staat.
-output:
-  - platform: gpio
-    id: led_red
-    pin:
-      number: ${status_led_red_pin}
-      inverted: ${status_led_red_inverted}
-  - platform: gpio
-    id: led_orange
-    pin:
-      number: ${status_led_orange_pin}
-      inverted: ${status_led_orange_inverted}
+# output:
+#   - platform: gpio
+#     id: led_red
+#     pin:
+#       number: ${status_led_red_pin}
+#       inverted: ${status_led_red_inverted}
+#   - platform: gpio
+#     id: led_orange
+#     pin:
+#       number: ${status_led_orange_pin}
+#       inverted: ${status_led_orange_inverted}
 
 # ---------------- OPENQUATT CHILL-LINK ----------------
 # OpenQuatt vindt deze controller via de status-broadcasts en stuurt na het koppelen
@@ -776,7 +786,7 @@ interval:
     then:
       - lambda: |-
           // Link up once Wi-Fi runs (seeds the RNG), then follow OpenQuatt while it is linked.
-          id(led_red).turn_on();  // firmware draait (elke tick, net als OpenQuatt zijn leds aanstuurt)
+          //id(led_red).turn_on();  // firmware draait (elke tick, net als OpenQuatt zijn leds aanstuurt)
           if (!chill_link_begin("${pairing_code}")) return;
           auto &link = chill_link();
           const uint32_t now = millis();
@@ -899,7 +909,7 @@ interval:
                               commanded_off, id(unit_on).state == 1);
           }
           // Oranje led: brandt zolang de Chill aan staat (aan/uit zoals het board het meldt).
-          if (id(unit_on).state == 1) id(led_orange).turn_on(); else id(led_orange).turn_off();
+          //if (id(unit_on).state == 1) id(led_orange).turn_on(); else id(led_orange).turn_off();
       - udp.write:
           id: link_udp
           data: !lambda |-

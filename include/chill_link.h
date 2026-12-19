@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <cmath>
 #include <string>
 
 #include "esphome/core/hal.h"
@@ -135,7 +136,7 @@ inline float chill_link_board_mode(oq_chill_link::Mode mode) {
 // to at least kChillPumpMinPercent, so the setting can never select the off code.
 static constexpr float kChillPumpMinPercent = 5.0f;
 inline float chill_link_pump_code(float percent) {
-  if (!isfinite(percent) || percent >= 100.0f) return 0.0f;
+  if (!std::isfinite(percent) || percent >= 100.0f) return 0.0f;
   const float p = percent < kChillPumpMinPercent ? kChillPumpMinPercent : percent;
   if (p >= 50.0f) return roundf(470.0f * (100.0f - p) / 50.0f);
   return roundf(470.0f + (803.0f - 470.0f) * (50.0f - p) / 45.0f);
@@ -174,12 +175,12 @@ inline oq_chill_link::FanMode chill_link_fan_from_board(float code) {
 
 // A temperature from the board, or NAN when the board is stale or reports its sensor-fault value.
 inline float chill_link_temp(bool fresh, esphome::sensor::Sensor* sensor) {
-  if (!fresh || sensor == nullptr || !sensor->has_state() || !isfinite(sensor->state)) return NAN;
+  if (!fresh || sensor == nullptr || !sensor->has_state() || !std::isfinite(sensor->state)) return NAN;
   return sensor->state <= -98.0f ? NAN : sensor->state;  // no real reading (missing or broken sensor)
 }
 
 inline int32_t chill_link_count(bool fresh, esphome::sensor::Sensor* sensor) {
-  if (!fresh || sensor == nullptr || !sensor->has_state() || !isfinite(sensor->state) || sensor->state < 0) return -1;
+  if (!fresh || sensor == nullptr || !sensor->has_state() || !std::isfinite(sensor->state) || sensor->state < 0) return -1;
   return static_cast<int32_t>(lroundf(sensor->state));
 }
 
@@ -240,7 +241,7 @@ inline ChillGuardReason chill_guard_update(uint32_t now_ms, bool fresh, uint16_t
     const bool trip = (protections & kProtAntifreezeTrip) != 0;
     if (compressor_on && !g.compressor_was_on) g.run_began_tripping = trip;
     if (!trip) g.run_began_tripping = false;  // a later rise is an edge again
-    const bool cold = !isfinite(t7_c) || t7_c < kGuardT7ResumeC;
+    const bool cold = !std::isfinite(t7_c) || t7_c < kGuardT7ResumeC;
     const bool held_trip = g.compressor_was_on && !compressor_on && g.run_began_tripping && cold && switched_on;
     if ((trip && !g.tripping) || held_trip) {
       g.run_began_tripping = false;  // one trip, one count (also when an edge comes first)
@@ -257,7 +258,7 @@ inline ChillGuardReason chill_guard_update(uint32_t now_ms, bool fresh, uint16_t
     }
     const bool rested = !compressor_on &&
                         (!g.compressor_seen || static_cast<uint32_t>(now_ms - g.compressor_on_ms) >= kGuardCompressorOffMs);
-    if (!g.recovered && rested && (!isfinite(t7_c) || t7_c >= kGuardT7ResumeC)) g.recovered = true;
+    if (!g.recovered && rested && (!std::isfinite(t7_c) || t7_c >= kGuardT7ResumeC)) g.recovered = true;
     if ((protections & kProtAntifreezeLatched) != 0) return ChillGuardReason::LATCHED;
   }
   if (g.trips >= 2 && static_cast<uint32_t>(now_ms - g.first_trip_ms) < kGuardWindowMs) return ChillGuardReason::TWO_TRIPS;
@@ -615,7 +616,7 @@ inline std::string chill_flow_test_text(uint32_t now_ms) {
 }
 
 inline float chill_link_clamp_setpoint(float setpoint, float min_value, float max_value) {
-  if (!isfinite(setpoint)) return min_value;
+  if (!std::isfinite(setpoint)) return min_value;
   const float rounded = roundf(setpoint);
   return rounded < min_value ? min_value : rounded > max_value ? max_value : rounded;
 }

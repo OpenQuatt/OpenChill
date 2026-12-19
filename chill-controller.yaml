@@ -55,9 +55,9 @@ substitutions:
   update_manifest_url: "https://github.com/OpenQuatt/OpenChill/releases/latest/download/openchill.manifest.json"
 
 packages:
-  - !include light.yaml
-  - !include efuses.yaml
-  - !include buzzer.yaml
+  - !include packages/light.yaml
+  - !include packages/efuses.yaml
+  - !include packages/buzzer.yaml
 
 esphome:
   name: ${name}
@@ -73,9 +73,9 @@ esphome:
     - include/oq_chill_link_logic.h
     - include/chill_link.h
   on_boot:
-    # - priority: 200   # na het initialiseren van de GPIO-uitgangen (die starten 'uit')
-    #   then:
-    #     - output.turn_on: led_red   # firmware draait
+    - priority: 200   # na het initialiseren van de GPIO-uitgangen (die starten 'uit')
+      then:
+        - light.turn_on: led_warning   # firmware draait
     - priority: -100
       then:
         - delay: 10s
@@ -909,7 +909,7 @@ interval:
                               commanded_off, id(unit_on).state == 1);
           }
           // Oranje led: brandt zolang de Chill aan staat (aan/uit zoals het board het meldt).
-          //if (id(unit_on).state == 1) id(led_orange).turn_on(); else id(led_orange).turn_off();
+          if (id(unit_on).state == 1) id(led_button).turn_on(); else id(led_button).turn_off();
       - udp.write:
           id: link_udp
           data: !lambda |-

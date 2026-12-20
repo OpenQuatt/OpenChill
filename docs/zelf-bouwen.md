@@ -9,11 +9,17 @@ Elke ESP32 werkt, met een 3V3 RS485-transceiver (bijvoorbeeld een MAX3485) op de
 ## Firmware bouwen
 
 1. Installeer [ESPHome](https://esphome.io). De CI gebruikt de versie uit [`.github/requirements-esphome.txt`](../.github/requirements-esphome.txt).
-2. Kopieer `secrets.yaml.example` naar `secrets.yaml`. Zet daar geen Wi-Fi in: dat stel je op het apparaat in, zodat het bij elke build bewaard blijft.
+2. Kopieer `secrets.yaml.example` naar `secrets.yaml`, of voeg ontbrekende instellingen uit het voorbeeld toe aan je bestaande bestand. Zet daar geen Wi-Fi in: dat stel je op het apparaat in, zodat het bij elke build bewaard blijft.
 3. Pas zo nodig de substitutions bovenin [`chill-controller.yaml`](../chill-controller.yaml) aan: de RS485-pinnen, de leds, `board` voor een andere ESP32, `link_name` en `pump_speed_percent`.
 4. Bouw en flash met `esphome run chill-controller.yaml`.
 
 Een eigen build voor een andere chip werk je zelf bij, bijvoorbeeld met `esphome run chill-controller.yaml --device chill-controller-a1b2c3.local`. Of wijs `update_manifest_url` naar je eigen manifest.
+
+### Gebruiksstatistieken
+
+De standaardconfiguratie en releases versturen geen statistieken. Om verzending in een eigen build te testen, vul je in `secrets.yaml` de brokergegevens in bij `usage_telemetry_username` en `usage_telemetry_password` en zet je `usage_telemetry_configured` op `"true"`. Deze gegevens worden in de firmware ingebouwd en zijn daaruit te achterhalen; gebruik daarom geen persoonlijke credentials.
+
+Als de schakelaar **Technische statistieken delen** aanstaat, publiceert de controller via MQTT met TLS en certificaatcontrole op `openchill/devices/<installatie-id>/telemetry`. Voor ontvangst moeten de brokerrechten en loggingserver apart voor dit topic zijn ingericht. Zie [De webpagina van de controller](controllerpagina.md) voor de inhoud en de schakelaar.
 
 ## Status-leds
 

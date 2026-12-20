@@ -1,3 +1,8 @@
+substitutions:
+  usage_telemetry_configured: !secret usage_telemetry_configured
+  usage_telemetry_username: !secret usage_telemetry_username
+  usage_telemetry_password: !secret usage_telemetry_password
+
 debug:
   update_interval: 5s
 
@@ -13,6 +18,7 @@ sensor:
       name: "Heap Fragmentation"
     loop_time:
       name: "Loop Time"
+      id: usage_loop_time
     psram:
       name: "Free PSRAM"
     cpu_frequency:
@@ -24,3 +30,30 @@ switch:
     id: send_usage_statistics
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
+    on_turn_off:
+      - lambda: 'openchill::usage_telemetry().stop(*id(usage_telemetry_mqtt));'
+
+mqtt:
+  id: usage_telemetry_mqtt
+  broker: mqtt.openquatt.nl
+  port: 8883
+  tls: true
+  username: ${usage_telemetry_username}
+  password: ${usage_telemetry_password}
+  enable_on_boot: false
+  clean_session: true
+  topic_prefix:
+  discovery: false
+  discover_ip: false
+  reboot_timeout: 0s
+  idf_send_async: true
+
+interval:
+  - interval: 5s
+    then:
+      - lambda: |-
+          openchill::usage_telemetry().tick(
+              *id(usage_telemetry_mqtt), ${usage_telemetry_configured},
+              id(send_usage_statistics).state, id(hardware_major).state,
+              id(hardware_minor).state, id(hardware_batch).state,
+              id(hardware_serial).state, id(usage_loop_time).state);

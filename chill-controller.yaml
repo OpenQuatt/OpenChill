@@ -70,6 +70,7 @@ esphome:
   includes:
     - include/oq_chill_link_logic.h
     - include/chill_link.h
+    - include/usage_telemetry.h
   on_boot:
     - priority: 200   # na het initialiseren van de GPIO-uitgangen (die starten 'uit')
       then:

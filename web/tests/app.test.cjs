@@ -185,7 +185,9 @@ test('tabs openen op overzicht en ondersteunen toetsenbord en standaardinterface
   assert.match(settings.textContent, /Instellingen/);
   assert.equal(document.querySelector('#overview-panel').hidden, true);
   assert.equal(document.querySelector('#settings-panel').hidden, false);
-  assert.match(document.querySelector('#settings-panel').textContent, /nog niet geïmplementeerd/);
+  assert.match(document.querySelector('#settings-panel').textContent, /standaardrelease verzendt voorlopig geen statistieken/);
+  const example = JSON.parse(document.querySelector('.sharing-example pre').textContent);
+  assert.deepEqual(Object.keys(example), ['installation_id', 'hardware_revision', 'hardware_serial', 'loop_time_ms']);
   overview.click();
   document.querySelector('#surface').click();
   assert.equal(document.querySelector('#tabs').hidden, true);

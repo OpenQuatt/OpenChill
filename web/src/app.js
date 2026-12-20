@@ -58,7 +58,7 @@ root.innerHTML = `
     <section id="settings-panel" class="sharing card" role="tabpanel" aria-labelledby="settings-tab" hidden>
       <p class="sharing-eyebrow">Privacy</p>
       <h1>Vrijwillig gegevens delen</h1>
-      <p class="sharing-intro">Help OpenChill verbeteren door technische gegevens te delen. Je kiest zelf of je dit wilt inschakelen.</p>
+      <p class="sharing-intro">Help OpenChill verbeteren door technische gegevens te delen. Je kiest zelf of je dit wilt delen.</p>
       <div class="sharing-option">
         <div class="sharing-header">
           <div class="sharing-heading"><span class="sharing-icon" aria-hidden="true"><svg class="oq-ot" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 19V5"></path><path d="M20 19H4"></path><rect x="7" y="11" width="3" height="5" rx="1"></rect><rect x="12" y="7" width="3" height="9" rx="1"></rect><rect x="17" y="3" width="3" height="13" rx="1"></rect></svg></span><div>
@@ -73,27 +73,27 @@ root.innerHTML = `
         <p id="usage-error" class="error" role="alert" hidden></p>
         <div class="sharing-details">
           <h3>Welke gegevens worden gedeeld?</h3>
-          <p class="sharing-notice">Gegevensverzending is nog niet geïmplementeerd. De onderstaande gegevens en het bericht zijn voorbeelden; er worden hiermee nog geen statistieken verzonden.</p>
+          <p class="sharing-notice">De standaardrelease verzendt voorlopig geen statistieken. Bij een eigen build kan de verbinding worden ingesteld; dan bepaalt deze schakelaar of gegevens worden verstuurd.</p>
           <div class="sharing-columns">
             <div>
-              <h4>▥ &nbsp;Voorbeeldgegevens</h4>
+              <h4>▥ &nbsp;Gegevens</h4>
               <dl class="sharing-list">
-                <dt>Installatie</dt><dd>Willekeurig ID en uptime</dd>
-                <dt>Software</dt><dd>Firmwareversie</dd>
-                <dt>Platform</dt><dd>Hardware en systeemstatus</dd>
-                <dt>Diagnose</dt><dd>Technische informatie voor het opsporen van problemen</dd>
+                <dt>Installatie</dt><dd>Een willekeurig installatie-ID</dd>
+                <dt>Hardware</dt><dd>Revisie, batch en serienummer</dd>
+                <dt>Diagnose</dt><dd>Maximale looptijd van de firmwareloop</dd>
               </dl>
             </div>
             <div class="sharing-aside">
               <h4>◷ &nbsp;Hoe vaak?</h4>
-              <p>Na inschakelen verstuurt OpenChill vrijwel direct en daarna ongeveer elk uur technische gegevens naar de OpenChill-loggingserver.</p>
+              <p>Bij een ingestelde verbinding volgt na verbinding ongeveer anderhalve minuut later een bericht en daarna ongeveer elk uur.</p>
               <div class="sharing-why"><h4>ⓘ &nbsp;Waarom?</h4><p>Technische informatie kan helpen om problemen op te sporen en OpenChill te verbeteren.</p></div>
             </div>
           </div>
           <details class="sharing-example"><summary>Voorbeeld van het verzonden bericht (JSON)</summary><pre>{
-  "voorbeeld": true,
-  "firmware": "0.0.0",
-  "uptime_seconden": 3600
+  "installation_id": "12345678-1234-4123-8123-123456789abc",
+  "hardware_revision": "1.0 (batch 2)",
+  "hardware_serial": 42,
+  "loop_time_ms": 10
 }</pre></details>
           <p class="sharing-footnote">Dit voorbeeld bevat fictieve gegevens en is geen daadwerkelijk verzonden bericht.</p>
         </div>

@@ -1,0 +1,63 @@
+:root {
+  color-scheme: light;
+  --background: #f5f1e9;
+  --background-end: #f8fafc;
+  --card: #fff;
+  --text: #111827;
+  --muted: #647082;
+  --line: #e2e4e8;
+  --accent: #c64b12;
+  --accent-bright: #ed6615;
+  --success: #15803d;
+  --danger: #b42318;
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+:root[data-openchill-theme="dark"] {
+  color-scheme: dark;
+  --background: #0f1724;
+  --background-end: #111c2a;
+  --card: #1e2b3c;
+  --text: #f1f5f9;
+  --muted: #bac8dc;
+  --line: #354356;
+  --accent: #fb923c;
+  --accent-bright: #fb923c;
+  --success: #4ade80;
+  --danger: #fca5a5;
+}
+body { margin: 0; background: linear-gradient(180deg, var(--background), var(--background-end)); background-attachment: fixed; color: var(--text); }
+[hidden] { display: none !important; }
+#openchill { max-width: 1200px; margin: auto; padding: 2rem 1.5rem 4rem; }
+#openchill .topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+#openchill .brand strong { font-size: clamp(2rem, 5vw, 2.5rem); font-weight: 750; line-height: 1.1; letter-spacing: -.055em; }
+#openchill .brand strong span { color: var(--accent-bright); }
+#openchill .subtitle { color: var(--muted); line-height: 1.5; margin: 1rem 0 0; }
+#openchill button { font: inherit; font-weight: 600; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: .75rem; padding: .7rem 1rem; cursor: pointer; }
+#openchill button:hover { border-color: var(--accent); color: var(--accent); }
+#openchill button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+#openchill #theme { flex: none; }
+#openchill .heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 2rem 0 1.5rem; }
+#openchill h1 { color: var(--accent); border-bottom: 2px solid var(--accent-bright); font-size: 1rem; font-weight: 700; margin: 0 0 -1px; padding: .7rem 0 .85rem; }
+#openchill .overview-icon { margin-right: .55rem; }
+#openchill .connection { color: var(--muted); font-size: .85rem; padding: .4rem 0; }
+#openchill .connection::before { content: "●"; color: #d97706; margin-right: .4rem; }
+#openchill .connection.connected { color: var(--success); }
+#openchill .connection.connected::before { color: var(--success); }
+#openchill .card, #openchill .fallback { background: var(--card); border: 1px solid var(--line); border-radius: 1rem; padding: 1.5rem; }
+#openchill h2 { color: var(--muted); font-size: 1rem; font-weight: 650; margin: 0; }
+#openchill .eyebrow { color: var(--accent); font-size: .75rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin: 1.4rem 0 .3rem; }
+#openchill .code { color: var(--text); font-size: clamp(1.6rem, 4vw, 2.25rem); font-weight: 750; letter-spacing: -.025em; overflow-wrap: anywhere; margin: 0 0 .65rem; }
+#openchill .hint, #openchill .fallback p { color: var(--muted); line-height: 1.5; }
+#openchill .hint { margin: 0; font-size: .9rem; }
+#openchill .fallback { margin-top: 1.25rem; }
+#openchill .fallback p { font-size: .9rem; }
+#openchill .fallback .error { color: var(--danger); }
+#openchill #native:not(:empty) { margin-top: 1.5rem; }
+@media (max-width: 480px) {
+  #openchill { padding: 1.25rem .85rem 3rem; }
+  #openchill .topbar { align-items: flex-start; }
+  #openchill .brand strong { font-size: 2rem; }
+  #openchill #theme { font-size: .85rem; padding: .6rem .7rem; }
+  #openchill .heading { margin-top: 1.5rem; }
+  #openchill .card, #openchill .fallback { padding: 1.25rem; }
+}

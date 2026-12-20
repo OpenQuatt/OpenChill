@@ -111,6 +111,11 @@ ota:
 web_server:
   port: 80
   version: 3
+  local: false
+  css_include: web/dist/openchill.css
+  js_include: web/dist/openchill.js
+  css_url: ""
+  js_url: ""
   # Koppelen met OpenQuatt staat bovenaan: daar staat de code die je in OpenQuatt invult.
   sorting_groups:
     - id: web_koppelen

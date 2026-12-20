@@ -1,0 +1,13 @@
+{
+  "name": "openchill-web",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/app.js --bundle --minify --format=iife --outfile=dist/openchill.js && esbuild src/app.css --bundle --minify --outfile=dist/openchill.css",
+    "dev": "npm run build && node dev-server.cjs",
+    "test": "npm run build && node --test tests/app.test.cjs tests/dev-server.test.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "jsdom": "24.1.3"
+  }
+}

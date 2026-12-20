@@ -98,6 +98,14 @@ Bij de meetwaarden stuurt de controller ook de **reden** mee, met hoe lang die a
 
 ## De webpagina van de controller
 
+De eigen OpenChill-interface toont voorlopig alleen de koppelcode en werkt zonder
+internet. Het dashboard is alleen-lezen; bij verbindingsverlies verdwijnt de oude
+waarde en probeert de browser automatisch opnieuw te verbinden.
+
+Via **Open standaardinterface** blijft de bestaande ESPHome-interface bereikbaar.
+Die downloadt JavaScript van `oi.esphome.io` en heeft dus internet nodig. Daar
+blijven de bestaande bediening en firmwarefuncties beschikbaar:
+
 | Onderdeel | Wat je ermee doet |
 |---|---|
 | **Koppelen met OpenQuatt** (bovenaan) | koppelcode, controller-id en of OpenQuatt verbonden is |
@@ -159,10 +167,24 @@ Brandt de rode led niet terwijl de firmware draait, dan is hij waarschijnlijk ac
 
 ## Zelf bouwen en releases
 
-1. Installeer [ESPHome](https://esphome.io) (CI gebruikt de versie uit [`.github/requirements-esphome.txt`](.github/requirements-esphome.txt)).
-2. Kopieer `secrets.yaml.example` naar `secrets.yaml`. Zet daar geen Wi-Fi in: dat stel je op het apparaat in, zodat het bij elke build bewaard blijft.
-3. Pas zo nodig de substitutions bovenin `chill-controller.yaml` aan: RS485-pinnen, leds, `board` voor een andere ESP32, `link_name`, `pump_speed_percent`.
-4. `esphome run chill-controller.yaml`.
+1. Installeer [ESPHome](https://esphome.io) (CI gebruikt de versie uit [`.github/requirements-esphome.txt`](.github/requirements-esphome.txt)) en Node.js 20.
+2. Voer in `web` eerst `npm ci` en daarna `npm run build` uit. Dit maakt de niet-gecommitteerde bestanden in `web/dist` die ESPHome in de firmware opneemt.
+3. Kopieer `secrets.yaml.example` naar `secrets.yaml`. Zet daar geen Wi-Fi in: dat stel je op het apparaat in, zodat het bij elke build bewaard blijft.
+4. Pas zo nodig de substitutions bovenin `chill-controller.yaml` aan: RS485-pinnen, leds, `board` voor een andere ESP32, `link_name`, `pump_speed_percent`.
+5. `esphome run chill-controller.yaml`.
+
+Na wijzigingen aan de webapp moet `npm run build` in `web` opnieuw worden uitgevoerd
+voordat je de firmware bouwt. `npm test` bouwt de bestanden ook en test de interface
+en ontwikkelserver. Met `npm run dev` start je de lokale ontwikkelomgeving op
+`http://127.0.0.1:4173/`; de koppelcode daar is gesimuleerd. De ontwikkelserver werkt
+niet als proxy voor een echt apparaat. CI en de releaseworkflow bouwen de webbestanden
+zelf voordat ze de firmware compileren.
+
+Het dashboard gebruikt de gedocumenteerde ESPHome-eventstream `/events`. De
+standaardinterface en web-API blijven bestuurbaar: het alleen-lezen karakter geldt
+uitsluitend voor het OpenChill-dashboard. De bestaande webserver heeft geen
+authenticatie; gebruik hem alleen in een vertrouwd netwerk en stel hem niet bloot
+aan internet.
 
 Een eigen board heeft een 3V3 RS485-transceiver nodig (bijvoorbeeld MAX3485) op de user-interface-poort van het control board; voeden kan uit de **12V** van die poort via een 12V→3V3 buck.
 

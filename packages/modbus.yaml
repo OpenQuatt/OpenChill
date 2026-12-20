@@ -1,0 +1,385 @@
+uart:
+  id: uart_bus
+  tx_pin: ${rs485_tx_pin}
+  rx_pin: ${rs485_rx_pin}
+  baud_rate: 115200
+  data_bits: 8
+  parity: EVEN
+  stop_bits: 1
+
+modbus:
+  id: mod_bus
+  uart_id: uart_bus
+  flow_control_pin: ${rs485_mode_pin}
+
+modbus_controller:
+  - id: chill
+    address: ${modbus_address}
+    modbus_id: mod_bus
+    update_interval: ${poll_interval}
+
+binary_sensor:
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: flow_switch
+    name: "Water flow switch dicht"
+    address: 1218
+    register_type: holding
+  # Condensaatwaterbak: "aanwezig" is bevestigd met een geplaatste bak; halfvol en vol zijn
+  # alleen in de lege toestand gezien (zie docs/chill-modbus-protocol.md).
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: tank_half
+    name: "Waterbak halfvol"
+    address: 1213
+    register_type: holding
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: tank_full
+    name: "Waterbak vol"
+    address: 1214
+    register_type: holding
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: tank_present
+    name: "Waterbak aanwezig"
+    address: 1217
+    register_type: holding
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: compressor_on
+    name: "Compressor aan"
+    address: 1224
+    register_type: holding
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: four_way_valve
+    name: "Four-way valve omgekeerd"
+    address: 1225
+    register_type: holding
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: solenoid_valve
+    name: "Magneetklep open"
+    address: 1226
+    register_type: holding
+
+sensor:
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: running_mode
+    name: "Running mode"
+    address: 1199
+    register_type: holding
+    value_type: U_WORD
+    on_value:
+      - lambda: chill_link_note_modbus();  # board reachable: status is fresh
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: ambient_temp
+    name: "Ambient temp"
+    address: 1204
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: water_in_temp
+    name: "Water in temp"
+    address: 1205
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: water_out_temp
+    name: "Water out temp"
+    address: 1206
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: suction_pressure
+    name: "Suction pressure"
+    address: 1215
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "bar"
+    accuracy_decimals: 1
+    filters: [ multiply: 0.1 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: fan_rpm
+    name: "Fan RPM"
+    address: 1228
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "rpm"
+  # Wat het board de ventilator vraagt: 0 terwijl het nog wacht (bv. tot de spiraal warm is).
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: fan_target_rpm
+    name: "Fan target RPM"
+    address: 1227
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "rpm"
+  # Actieve ventilatorstand zoals het board hem meldt (0 gezien bij normaal).
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: fan_mode_active
+    name: "Ventilatorstand (board)"
+    address: 1201
+    register_type: holding
+    value_type: U_WORD
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: suction_temp
+    name: "Suction temp"
+    address: 1202
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: discharge_temp
+    name: "Discharge temp"
+    address: 1203
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: air_coil_temp
+    name: "Luchtspiraal temp"
+    address: 1207
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  # Relatieve luchtvochtigheid (zie docs/chill-modbus-protocol.md).
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: humidity
+    name: "Luchtvochtigheid"
+    address: 1212
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "%"
+  # --- Diagnose (alleen lezen) ---
+  # T7: vloeistofkant van de warmtewisselaar aan de waterkant. In verwarmen verdampt die kant;
+  # daalt T7 te ver, dan grijpt de vorstbeveiliging in (zie chill_guard in include/chill_link.h).
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: t7_temp
+    name: "Waterzijde temp (T7)"
+    entity_category: diagnostic
+    address: 1208
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    name: "Verzadigingstemp"
+    entity_category: diagnostic
+    address: 1209
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    accuracy_decimals: 2
+    filters: [ multiply: 0.01 ]
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: system_protections_2
+    name: "System protections 2"
+    entity_category: diagnostic
+    address: 1223
+    register_type: holding
+    value_type: U_WORD
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    name: "Pomp duty"
+    entity_category: diagnostic
+    address: 1230
+    register_type: holding
+    value_type: U_WORD
+  # Bedrijfsmodus van het board (0 normaal, 3 handmatig): moet 0 zijn in gewoon bedrijf.
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: operating_mode_readback
+    name: "Bedrijfsmodus (board)"
+    entity_category: diagnostic
+    address: 1999
+    register_type: holding
+    value_type: U_WORD
+  # Opening van het expansieventiel (EEV): ruwe stappen /5 = procent (500 = volledig open).
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: eev_open
+    name: "EEV-opening"
+    address: 1229
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    filters: [ multiply: 0.2 ]
+  # Pomptoerental (1231; het stuursignaal staat op 1230).
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: pump_rpm
+    name: "Pomp RPM"
+    address: 1231
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "rpm"
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: system_failures
+    name: "System failures"
+    address: 1220
+    register_type: holding
+    value_type: U_WORD
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: system_protections
+    name: "System protections"
+    address: 1221
+    register_type: holding
+    value_type: U_WORD
+  # Second failure register: 0 on a healthy unit; any bit counts as a fault for OpenQuatt.
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: system_failures_2
+    name: "System failures 2"
+    address: 1234
+    register_type: holding
+    value_type: U_WORD
+  # Gezien: 0 in de handmatige modus, 2 ingeschakeld en wachtend op de start, 4 verwarmt,
+  # 7 gestopt zonder flow, 8 uit. Status 9 behandelt OpenChill als storing.
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: operating_status
+    name: "Operating status"
+    address: 1233
+    register_type: holding
+    value_type: U_WORD
+
+number:
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: unit_on
+    name: "Aan-uit"
+    address: 999
+    register_type: holding
+    value_type: U_WORD
+    min_value: 0
+    max_value: 1
+    step: 1
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: chill_mode
+    name: "Chill mode (0 standby 1 koelen 2 verwarmen)"
+    address: 1000
+    register_type: holding
+    value_type: U_WORD
+    min_value: 0
+    max_value: 2
+    step: 1
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: cooling_target
+    name: "Cooling target"
+    address: 1003
+    register_type: holding
+    value_type: U_WORD
+    min_value: 16
+    max_value: 31
+    step: 1
+    unit_of_measurement: "°C"
+  # Pompsnelheid (board-code, zie chill_link_pump_code). Intern: alleen de controller zet
+  # hem, op ${pump_speed_percent} %; het board laat de pomp alleen draaien als de unit actief is.
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: pump_speed_code
+    name: "Pompsnelheid (code)"
+    internal: true
+    address: 1011
+    register_type: holding
+    value_type: U_WORD
+    min_value: 0
+    max_value: 975
+    step: 1
+  # Doorstroomtest (zie chill_flow_test_* in include/chill_link.h). Intern: alleen de controller
+  # zet ze. Bedrijfsmodus 0 = normale regeling, 3 = handmatig. Relais: alleen 0 of 4 (het
+  # klep-bit aan de waterkant) is mogelijk, dus de compressor kan hier nooit aan.
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: board_operating_mode
+    name: "Bedrijfsmodus (register)"
+    internal: true
+    address: 1999
+    register_type: holding
+    value_type: U_WORD
+    min_value: 0
+    max_value: 3
+    step: 3
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: board_relays
+    name: "Relais handmatig (register)"
+    internal: true
+    address: 2000
+    register_type: holding
+    value_type: U_WORD
+    min_value: 0
+    max_value: 4
+    step: 4
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: board_manual_pump
+    name: "Pomp handmatig (register)"
+    internal: true
+    address: 2003
+    register_type: holding
+    value_type: U_WORD
+    min_value: 0
+    max_value: 975
+    step: 1
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: heating_target
+    name: "Heating target"
+    address: 1004
+    register_type: holding
+    value_type: U_WORD
+    min_value: 16
+    max_value: 31
+    step: 1
+    unit_of_measurement: "°C"
+
+select:
+  - platform: modbus_controller
+    modbus_controller_id: chill
+    id: fan_mode_select
+    name: "Ventilatorstand (register)"
+    internal: true
+    address: 1002
+    value_type: U_WORD
+    optionsmap:
+      "normaal": 0
+      "laag": 1
+      "hoog": 2

@@ -1,0 +1,100 @@
+globals:
+  - id: firmware_update_pending   # bijwerken gevraagd, wacht tot de Chill stilstaat
+    type: bool
+    initial_value: "false"
+  - id: firmware_update_progress  # procent tijdens het installeren, anders -1
+    type: float
+    initial_value: "-1.0"
+  - id: firmware_update_failed
+    type: bool
+    initial_value: "false"
+
+web_server:
+  sorting_groups:
+    - id: web_firmware
+      name: "Firmware"
+      sorting_weight: 100
+
+
+http_request:
+  useragent: esphome/openchill
+  timeout: 30s
+  follow_redirects: true
+  redirect_limit: 3
+  buffer_size_rx: 2048
+  buffer_size_tx: 1024
+
+# Kijkt of er een nieuwere release is. Intern: de eigen installeerknop van ESPHome zou ook
+# installeren terwijl de compressor draait; "Firmware bijwerken" hieronder wacht daarop.
+update:
+  - platform: http_request
+    id: firmware_update
+    name: "Firmware-update"
+    source: ${update_manifest_url}
+    update_interval: 6h
+    internal: true
+
+ota:
+  # Update vanaf GitHub (zie update: hieronder). Installeren gebeurt pas als de Chill stilstaat.
+  - platform: http_request
+    on_begin:
+      - lambda: |-
+          id(firmware_update_progress) = 0.0f;
+          id(firmware_update_failed) = false;
+    on_progress:
+      - lambda: 'id(firmware_update_progress) = x;'
+    on_error:
+      - lambda: |-
+          id(firmware_update_progress) = -1.0f;
+          id(firmware_update_failed) = true;
+
+button:
+  - platform: template
+    name: "Op updates controleren"
+    icon: "mdi:cloud-search"
+    web_server:
+      sorting_group_id: web_firmware
+      sorting_weight: 2
+    on_press:
+      - component.update: firmware_update
+  # Installeert de nieuwe versie zodra de Chill stilstaat (compressor uit, geen doorstroomtest of
+  # ontluchten). De controller herstart daarna; de Chill gaat vanzelf verder.
+  - platform: template
+    name: "Firmware bijwerken"
+    icon: "mdi:update"
+    web_server:
+      sorting_group_id: web_firmware
+      sorting_weight: 3
+    on_press:
+      - lambda: |-
+          if (id(firmware_update).state != update::UPDATE_STATE_AVAILABLE) return;
+          id(firmware_update_pending) = true;
+          id(firmware_update_failed) = false;
+          ESP_LOGW("chill-update", "Bijwerken naar %s zodra de Chill stilstaat",
+                   id(firmware_update).update_info.latest_version.c_str());
+
+text_sensor:
+  - platform: template
+    name: "Firmware"
+    icon: "mdi:update"
+    update_interval: 2s
+    web_server:
+      sorting_group_id: web_firmware
+      sorting_weight: 1
+    lambda: |-
+      const std::string latest = id(firmware_update).update_info.latest_version;
+      if (id(firmware_update_progress) >= 0.0f)
+        return {str_sprintf("Bezig met bijwerken naar %s (%.0f %%)", latest.c_str(), id(firmware_update_progress))};
+      if (id(firmware_update_failed)) return {"Bijwerken mislukt; probeer het opnieuw"};
+      switch (id(firmware_update).state) {
+        case update::UPDATE_STATE_AVAILABLE:
+          if (!id(firmware_update_pending)) return {"Versie " + latest + " beschikbaar"};
+          return {chill_update_idle(id(compressor_on).state) ? "Versie " + latest + " wordt geïnstalleerd"
+                                                            : "Versie " + latest + ": wacht tot de Chill stilstaat"};
+        case update::UPDATE_STATE_NO_UPDATE:
+          return {"Actueel (" ESPHOME_PROJECT_VERSION ")"};
+        case update::UPDATE_STATE_INSTALLING:
+          return {"Bezig met bijwerken naar " + latest};
+        default:
+          return {"Versie " ESPHOME_PROJECT_VERSION "; nog niet gecontroleerd of GitHub niet bereikbaar"};
+      }

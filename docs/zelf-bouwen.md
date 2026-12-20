@@ -1,0 +1,39 @@
+# Zelf bouwen
+
+Voor wie de firmware zelf bouwt, op een eigen board of met eigen instellingen. Met de OpenChill-printplaat of een Q-edition is dit niet nodig.
+
+## Eigen board
+
+Elke ESP32 werkt, met een 3V3 RS485-transceiver (bijvoorbeeld een MAX3485) op de user-interface-poort van het control board: `B / A / G / 12V`. Voeden kan uit de 12V van die poort, via een buck naar 3V3.
+
+## Firmware bouwen
+
+1. Installeer [ESPHome](https://esphome.io). De CI gebruikt de versie uit [`.github/requirements-esphome.txt`](../.github/requirements-esphome.txt).
+2. Kopieer `secrets.yaml.example` naar `secrets.yaml`. Zet daar geen Wi-Fi in: dat stel je op het apparaat in, zodat het bij elke build bewaard blijft.
+3. Pas zo nodig de substitutions bovenin [`chill-controller.yaml`](../chill-controller.yaml) aan: de RS485-pinnen, de leds, `board` voor een andere ESP32, `link_name` en `pump_speed_percent`.
+4. Bouw en flash met `esphome run chill-controller.yaml`.
+
+Een eigen build voor een andere chip werk je zelf bij, bijvoorbeeld met `esphome run chill-controller.yaml --device chill-controller-a1b2c3.local`. Of wijs `update_manifest_url` naar je eigen manifest.
+
+## Status-leds
+
+Op een Q-edition, en op elk board met twee leds (pinnen via substitutions):
+
+- **rood** brandt zodra de firmware draait;
+- **oranje** brandt zolang de Chill aan staat, koelend of verwarmend.
+
+Brandt de rode led niet terwijl de firmware draait, dan is hij waarschijnlijk actief-laag. Zet dan `status_led_red_inverted` of `status_led_orange_inverted` op `true`.
+
+## Testen zonder Chill: de mock
+
+[`chill-mock.yaml`](../chill-mock.yaml) is een nep-controller: dezelfde koppeling met OpenQuatt, maar zonder RS485. Hij simuleert het water alsof de warmtepomp niet helpt: koelen warmt het cv-water op, verwarmen koelt het af. Zo zie je de watergrenzen van OpenQuatt ingrijpen. Storing, een flowfout en de waterbak zet je zelf op zijn webpagina.
+
+Flash hem op een reserve-ESP32 op hetzelfde netwerk als OpenQuatt en koppel hem zoals een echte Chill. Zijn koppelcode staat vast in de substitutions: een testcode, niet voor echt gebruik. Releases bevatten ook `chill-mock-*.bin`.
+
+## Koppelprotocol
+
+OpenChill spreekt het chill-link-protocol van OpenQuatt, over UDP-poort 18530. De protocollogica staat in [`include/oq_chill_link_logic.h`](../include/oq_chill_link_logic.h), een ongewijzigde kopie uit OpenQuatt. Beide zijn GPL-3.0. Houd die kopie gelijk met OpenQuatt.
+
+## Releases
+
+Een release maken staat in [`docs/releasing.md`](releasing.md).

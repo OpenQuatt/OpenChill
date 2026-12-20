@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 277 60">
+  <title>OpenChill compact logo for dark backgrounds</title>
+  <g transform="translate(1 1) scale(.58)">
+    <path d="M62.118 76.32 A37.25 37.25 0 1 1 77.32 61.118 L67.076 50.874 A23.75 23.75 0 1 0 51.874 66.076 Z" fill="#F8FAFC"/>
+    <path d="M53.5 52.5 L83 82" fill="none" stroke="#F97316" stroke-width="13.5" stroke-linecap="round"/>
+  </g>
+<g transform="translate(61 17.647) scale(0.28353)">
+<path transform="translate(0 0)" d="M50 0 A50 50 0 1 1 50 100 A50 50 0 1 1 50 0 Z M50 18 A32 32 0 1 0 50 82 A32 32 0 1 0 50 18 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+<path transform="translate(110 0)" d="M0 30 H18 V37 C25 30 33 28 42 28 C63 28 76 43 76 65 C76 86 62 101 42 101 C32 101 25 98 18 92 V124 H0 Z M38 46 C26 46 18 53 18 65 C18 77 26 84 38 84 C50 84 58 77 58 65 C58 53 50 46 38 46 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+<path transform="translate(192 0)" d="M71 72 H18 C21 82 28 86 38 86 C46 86 51 82 56 77 L69 89 C60 98 50 102 37 102 C14 102 0 87 0 65 C0 44 15 28 37 28 C59 28 72 43 72 65 Z M18 58 H54 C52 48 46 44 37 44 C28 44 21 49 18 58 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+<path transform="translate(272 0)" d="M0 30 H18 V38 C25 31 33 28 43 28 C63 28 70 41 70 59 V100 H52 V62 C52 50 47 45 37 45 C25 45 18 53 18 65 V100 H0 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+<path transform="translate(351 0)" d="M88.3 17.86 A50 50 0 1 0 88.3 82.14 L74.51 70.57 A32 32 0 1 1 74.51 29.43 Z" fill="#F97316"/>
+<path transform="translate(451 0)" d="M0 0 H18 V38 C25 31 33 28 43 28 C63 28 70 41 70 59 V100 H52 V62 C52 50 47 45 37 45 C25 45 18 53 18 65 V100 H0 Z" fill="#F97316" fill-rule="evenodd"/>
+<path transform="translate(529 0)" d="M9 0 A9 9 0 1 1 9 18 A9 9 0 1 1 9 0 Z M0 30 H18 V100 H0 Z" fill="#F97316"/>
+<path transform="translate(557 0)" d="M0 0 H18 V100 H0 Z" fill="#F97316"/>
+<path transform="translate(585 0)" d="M0 0 H18 V100 H0 Z" fill="#F97316"/>
+</g>
+</svg>

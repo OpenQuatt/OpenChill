@@ -45,6 +45,10 @@ jobs:
           VERSION=$(sed -n 's/^    version: "\(.*\)"$/\1/p' chill-controller.yaml | head -n1)
           test -s "docs/releases/v${VERSION}.md" || { echo "docs/releases/v${VERSION}.md is missing" >&2; exit 1; }
 
+      # The documentation site (pages.yml) must still build from README.md and docs/.
+      - name: Build documentation site
+        run: python3 scripts/build_site.py .tmp/site
+
       - name: Validate config
         run: esphome config chill-controller.yaml
 

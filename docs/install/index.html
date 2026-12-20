@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenChill installatiehulp</title>
+    <meta name="theme-color" content="#0F1724" />
+    <link rel="icon" type="image/svg+xml" href="../assets/brand/favicon.svg" />
+    <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png" />
+    <meta
+      name="description"
+      content="Stel Wi-Fi in op een OpenChill-controller of installeer de nieuwste stabiele firmware via USB."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../site.css" />
+    <link rel="stylesheet" href="install.css" />
+    <script defer src="../site.js"></script>
+    <script
+      type="module"
+      src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"
+    ></script>
+    <script
+      type="module"
+      src="https://unpkg.com/@improv-wifi/ble-sdk@2/dist/web/launch-button.js"
+    ></script>
+    <script type="module" src="install.js"></script>
+  </head>
+  <body class="install-page" data-search-index-url="../search-index.json" data-version-url="../firmware/main/version.json">
+    <a class="skip-link" href="#main-content">Ga naar de inhoud</a>
+    <header class="site-header">
+      <div class="site-header-inner">
+        <div class="site-header-start">
+          <button class="menu-toggle" type="button" data-sidebar-toggle aria-controls="docs-sidebar" aria-expanded="false">
+            <span class="menu-toggle-bar"></span>
+            <span class="menu-toggle-bar"></span>
+            <span class="menu-toggle-bar"></span>
+            <span class="sr-only">Open navigatie</span>
+          </button>
+
+          <a class="site-brand" href="../index.html">
+            <img class="site-brand-logo" src="../assets/brand/openchill-logo-compact-dark.svg" alt="OpenChill" width="200" height="44" />
+          </a>
+        </div>
+
+        <div class="site-header-actions">
+          <button class="search-trigger" type="button" data-search-open aria-label="Zoeken" aria-haspopup="dialog" aria-expanded="false">
+            <span class="search-input-icon" aria-hidden="true">⌕</span>
+            <span class="search-trigger-label">Zoeken</span>
+            <kbd aria-hidden="true">/</kbd>
+          </button>
+          <a class="header-link" href="https://github.com/OpenQuatt/OpenChill" target="_blank" rel="noreferrer">GitHub</a>
+        </div>
+      </div>
+    </header>
+
+    <div class="docs-shell">
+      <div class="sidebar-backdrop" data-sidebar-backdrop></div>
+
+      <aside class="docs-sidebar" id="docs-sidebar" data-sidebar>
+        <div class="sidebar-inner">
+          <section class="sidebar-overview">
+            <p class="sidebar-kicker">Installatiehulp</p>
+            <p class="sidebar-copy">
+              Wi-Fi instellen op een OpenChill-controller via Bluetooth of USB, of de firmware installeren.
+            </p>
+            <a class="sidebar-utility" href="../installeren.html">Uitleg bij deze stap</a>
+            <p class="docs-version" data-docs-version>Docs vanaf main</p>
+          </section>
+          <section class="sidebar-section">
+            <button class="sidebar-section-toggle" type="button" data-nav-toggle aria-expanded="true" aria-controls="install-nav-0">
+              <span class="sidebar-section-title">Aan de slag</span>
+              <span class="sidebar-section-chevron" aria-hidden="true"></span>
+            </button>
+            <div class="sidebar-section-panel" id="install-nav-0" data-nav-panel>
+              <ul class="nav-list">
+                <li><a class="sidebar-link" href="../index.html" data-sidebar-link>OpenChill</a></li>
+                <li><a class="sidebar-link" href="../printplaat.html" data-sidebar-link>Printplaat inbouwen</a></li>
+                <li><a class="sidebar-link current" href="./" data-sidebar-link aria-current="page">Installatiehulp</a></li>
+                <li><a class="sidebar-link" href="../koppelen.html" data-sidebar-link>Koppelen met OpenQuatt</a></li>
+              </ul>
+            </div>
+          </section>
+          <section class="sidebar-section">
+            <button class="sidebar-section-toggle" type="button" data-nav-toggle aria-expanded="false" aria-controls="install-nav-1">
+              <span class="sidebar-section-title">Daarna</span>
+              <span class="sidebar-section-chevron" aria-hidden="true"></span>
+            </button>
+            <div class="sidebar-section-panel" id="install-nav-1" data-nav-panel hidden>
+              <ul class="nav-list">
+                <li><a class="sidebar-link" href="../controllerpagina.html" data-sidebar-link>Webpagina van de controller</a></li>
+                <li><a class="sidebar-link" href="../storingen.html" data-sidebar-link>Storingen en meldingen</a></li>
+                <li><a class="sidebar-link" href="../updates.html" data-sidebar-link>Firmware-updates</a></li>
+              </ul>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <main class="docs-main" id="main-content" tabindex="-1">
+        <section class="doc-header">
+          <p class="doc-kicker">Installatiehulp</p>
+          <h1>OpenChill-controller verbinden</h1>
+          <p class="doc-lead">
+            Stel Wi-Fi in via Bluetooth of USB op een controller waar OpenChill al op staat, of installeer de firmware via USB.
+          </p>
+          <p class="install-warning-inline">
+            <span>Let op</span>
+            OpenChill kan gevolgen hebben voor Quatts commerciële garantie. Zie de <a href="https://www.quatt.io/algemene-voorwaarden">actuele voorwaarden</a>.
+          </p>
+        </section>
+
+        <section class="install-route-switcher" aria-label="Installatieroute">
+          <div class="install-route-tabs" role="tablist" aria-label="Installatieroute kiezen">
+            <button class="install-route-tab" id="route-bluetooth-tab" type="button" role="tab" aria-selected="true" aria-controls="route-bluetooth-panel" data-install-route-tab="bluetooth">
+              Wi-Fi via Bluetooth
+            </button>
+            <button class="install-route-tab" id="route-preinstalled-tab" type="button" role="tab" aria-selected="false" aria-controls="route-preinstalled-panel" data-install-route-tab="preinstalled">
+              Wi-Fi via USB
+            </button>
+            <button class="install-route-tab" id="route-install-tab" type="button" role="tab" aria-selected="false" aria-controls="route-install-panel" data-install-route-tab="install">
+              Installeer firmware
+            </button>
+          </div>
+
+          <div class="install-route-panels">
+            <section class="install-card install-provision install-route-panel" id="route-bluetooth-panel" role="tabpanel" aria-labelledby="route-bluetooth-tab" data-install-route-panel="bluetooth">
+              <div class="install-provision-copy">
+                <p class="install-section-label">Zonder kabel</p>
+                <h2>Wi-Fi instellen via Bluetooth</h2>
+                <p>
+                  De snelste route: je hoeft niets aan te sluiten. De controller is via Bluetooth te vinden zolang hij geen Wi-Fi heeft, of zijn netwerk niet kan bereiken.
+                </p>
+                <ol class="install-provision-list">
+                  <li>Zet de stroom op de Chill. De controller start vanzelf.</li>
+                  <li>Open deze pagina in Chrome of Edge, op een computer of Android-telefoon in de buurt van de Chill.</li>
+                  <li>Klik op <strong>Verbinden via Bluetooth</strong> en kies <strong>OpenChill</strong> in de lijst.</li>
+                  <li>Kies je Wi-Fi-netwerk, hetzelfde als OpenQuatt, en vul het wachtwoord in.</li>
+                </ol>
+              </div>
+
+              <div class="install-provision-tool" id="ble-provision-panel">
+                <p class="install-state">Staat OpenChill niet in de lijst, dan ondersteunt de firmware op je controller nog geen Bluetooth. Gebruik dan Wi-Fi via USB, of het instelnetwerk.</p>
+                <div class="install-provision-actions">
+                  <improv-wifi-launch-button>
+                    <button class="install-cta" slot="activate" type="button">Verbinden via Bluetooth</button>
+                    <span class="install-fallback" slot="unsupported">
+                      Deze browser ondersteunt geen Bluetooth. Gebruik Chrome of Edge op een computer of Android-telefoon; op een iPhone of iPad werkt het niet.
+                    </span>
+                    <span class="install-fallback" slot="not-allowed">
+                      Open deze installatiehulp via HTTPS om Bluetooth te kunnen gebruiken.
+                    </span>
+                  </improv-wifi-launch-button>
+                </div>
+              </div>
+            </section>
+
+            <section class="install-card install-provision install-route-panel" id="route-preinstalled-panel" role="tabpanel" aria-labelledby="route-preinstalled-tab" data-install-route-panel="preinstalled" hidden>
+              <div class="install-provision-copy">
+                <p class="install-section-label">Controller met OpenChill</p>
+                <h2>Wi-Fi instellen via USB</h2>
+                <p>
+                  Gebruik dit als OpenChill al op de controller staat. Deze stap zet alleen je Wi-Fi-gegevens op de controller en installeert niets.
+                </p>
+                <ol class="install-provision-list">
+                  <li>Sluit de controller met USB aan op deze computer.</li>
+                  <li>Klik op <strong>Configureer Wi-Fi</strong> en kies de juiste USB-poort.</li>
+                  <li>Vul je Wi-Fi-netwerk in. Kies hetzelfde netwerk als OpenQuatt.</li>
+                  <li>Open daarna de webpagina van de controller en ga verder met koppelen.</li>
+                </ol>
+              </div>
+
+              <div class="install-provision-tool" id="wifi-provision-panel">
+                <p class="install-state" id="wifi-provision-state">Sluit de controller via USB aan om Wi-Fi te configureren.</p>
+                <p class="install-provision-device" id="wifi-provision-device" hidden></p>
+                <div class="install-provision-actions">
+                  <button class="install-cta" id="wifi-provision-connect" type="button">Configureer Wi-Fi</button>
+                  <button class="install-secondary-button" id="wifi-provision-disconnect" type="button" hidden>Verbreek USB</button>
+                </div>
+                <form class="install-provision-form" id="wifi-provision-form" hidden>
+                  <label class="install-field">
+                    <span>Netwerknaam</span>
+                    <input id="wifi-provision-ssid" type="text" autocomplete="off" required />
+                  </label>
+                  <label class="install-field">
+                    <span>Wachtwoord</span>
+                    <input id="wifi-provision-password" type="password" autocomplete="current-password" />
+                  </label>
+                  <div class="install-provision-actions">
+                    <button class="install-cta" id="wifi-provision-submit" type="submit">Wi-Fi opslaan</button>
+                  </div>
+                </form>
+                <a class="install-link-button" id="wifi-provision-open-device" href="#" target="_blank" rel="noreferrer" hidden>
+                  Open de controller
+                </a>
+              </div>
+            </section>
+
+            <div class="install-route-panel" id="route-install-panel" role="tabpanel" aria-labelledby="route-install-tab" data-install-route-panel="install" hidden>
+              <div class="install-layout">
+                <section class="install-card install-flow">
+                  <p class="install-section-label">Installeren of herstellen</p>
+                  <p class="install-step-copy">Gebruik deze route voor een nieuwe controller, of om OpenChill opnieuw te installeren.</p>
+                  <section class="install-step" id="connect-step">
+                    <div class="install-step-head">
+                      <p class="install-step-number">1</p>
+                      <div>
+                        <h2>Sluit de controller aan</h2>
+                        <p class="install-step-copy">Sluit de controller met een USB-kabel aan op deze computer. Gebruik Chrome of Edge op een desktop of laptop.</p>
+                      </div>
+                    </div>
+                  </section>
+                  <section class="install-step" id="flash-info-step">
+                    <div class="install-step-head">
+                      <p class="install-step-number">2</p>
+                      <div>
+                        <h2>Installeer en stel Wi-Fi in</h2>
+                        <p class="install-step-copy">Klik op <strong>Installeer OpenChill</strong> en kies de USB-poort. Na het installeren vraagt de installatiehulp om je Wi-Fi-netwerk.</p>
+                      </div>
+                    </div>
+                  </section>
+                </section>
+
+                <aside class="install-summary-wrap">
+                  <section class="install-card install-summary-card" id="flash-step">
+                    <p class="install-section-label">Firmware</p>
+                    <h2 id="selection-title">OpenChill-controller</h2>
+
+                    <dl class="summary-list">
+                      <div>
+                        <dt>Stabiele versie</dt>
+                        <dd id="selection-version">Laden...</dd>
+                      </div>
+                      <div>
+                        <dt>Chip</dt>
+                        <dd>ESP32-S3</dd>
+                      </div>
+                      <div>
+                        <dt>Factory-image</dt>
+                        <dd id="selection-file">Laden...</dd>
+                      </div>
+                    </dl>
+
+                    <div class="install-panel" id="install-panel" data-ready="false">
+                      <p class="install-state" id="install-state">Firmware laden...</p>
+                      <esp-web-install-button id="install-button">
+                        <button class="install-cta" slot="activate">Installeer OpenChill</button>
+                        <span class="install-fallback" slot="unsupported">
+                          Web Serial is in deze browser niet beschikbaar. Gebruik Chrome of Edge op desktop.
+                        </span>
+                        <span class="install-fallback" slot="not-allowed">
+                          Open deze installatiehulp via HTTPS om Web Serial te kunnen gebruiken.
+                        </span>
+                      </esp-web-install-button>
+                    </div>
+
+                    <div class="manual-panel">
+                      <p class="install-section-label">Handmatige route</p>
+                      <a id="release-link" href="https://github.com/OpenQuatt/OpenChill/releases/latest" target="_blank" rel="noreferrer">
+                        Open de nieuwste stabiele release
+                      </a>
+                      <a href="https://web.esphome.io/" target="_blank" rel="noreferrer">
+                        Flash een gedownloade factory binary in ESP Web Tools
+                      </a>
+                    </div>
+                  </section>
+                </aside>
+              </div>
+            </div>
+          </div>
+
+          <section class="install-card install-follow-up" id="after-setup">
+            <h2>Daarna</h2>
+            <div class="install-follow-up-grid">
+              <article class="install-follow-up-item">
+                <h3>Controller terugvinden</h3>
+                <p>Elke controller heet <code>chill-controller-</code> plus de laatste 6 tekens van zijn MAC-adres, bijvoorbeeld <code>chill-controller-a1b2c3</code>. Je vindt hem zo terug in je router en in Home Assistant.</p>
+              </article>
+              <article class="install-follow-up-item">
+                <h3>Koppelen met OpenQuatt</h3>
+                <p>Zet in OpenQuatt de Chill-ondersteuning aan en koppel de controller met de koppelcode van zijn webpagina. Zie <a href="../koppelen.html">Koppelen met OpenQuatt</a>.</p>
+              </article>
+              <article class="install-follow-up-item">
+                <h3>Zonder Bluetooth of USB</h3>
+                <p>Lukt het niet via Bluetooth of USB, verbind dan met het netwerk <code>chill-controller setup</code>. Daar kies je je Wi-Fi-netwerk in een instelvenster. De controller bewaart het en houdt het bij updates vast.</p>
+              </article>
+            </div>
+          </section>
+        </section>
+      </main>
+
+    </div>
+
+    <div class="search-modal" data-search-modal hidden role="dialog" aria-modal="true" aria-labelledby="site-search-title">
+      <button class="search-scrim" type="button" data-search-close tabindex="-1" aria-label="Zoeken sluiten"></button>
+      <section class="search-panel">
+        <header class="search-head">
+          <div>
+            <p class="search-kicker">OpenChill Docs</p>
+            <h2 id="site-search-title">Zoeken in de documentatie</h2>
+          </div>
+          <button class="search-close" type="button" data-search-close aria-label="Zoeken sluiten">×</button>
+        </header>
+        <label class="search-input-wrap">
+          <span class="search-input-icon" aria-hidden="true">⌕</span>
+          <span class="sr-only">Zoekterm</span>
+          <input type="search" data-search-input autocomplete="off" placeholder="Bijvoorbeeld: koppelcode, vorst of firmware-update" />
+        </label>
+        <div class="search-results" data-search-results aria-live="polite"></div>
+        <p class="search-foot"><span>Typ om alle handleidingen te doorzoeken.</span><span><kbd>Esc</kbd> sluit zoeken.</span></p>
+      </section>
+    </div>
+  </body>
+</html>

@@ -17,3 +17,10 @@ sensor:
       name: "Free PSRAM"
     cpu_frequency:
       name: "CPU Frequency"
+
+switch:
+  - platform: template
+    name: Usage statistics
+    id: send_usage_statistics
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF

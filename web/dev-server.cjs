@@ -15,6 +15,10 @@ const files = {
 
 function createServer({ interval = 5000, value = '1234-ABCD-5678-EFGH', controlToken } = {}) {
   const eventStreams = new Set();
+  let usageStatistics = false;
+  const usageEvent = () => `event: state\ndata: ${JSON.stringify({
+    id: 'switch/Usage statistics', state: usageStatistics ? 'ON' : 'OFF', value: usageStatistics,
+  })}\n\n`;
   const server = http.createServer((request, response) => {
     const path = new URL(request.url, 'http://localhost').pathname;
     if (controlToken && path === CONTROL_PATH) {
@@ -34,6 +38,12 @@ function createServer({ interval = 5000, value = '1234-ABCD-5678-EFGH', controlT
       }
       return;
     }
+    if (request.method === 'POST' && (path === '/switch/Usage%20statistics/turn_on' || path === '/switch/Usage%20statistics/turn_off')) {
+      usageStatistics = path.endsWith('/turn_on');
+      for (const stream of eventStreams) stream.write(usageEvent());
+      response.writeHead(200).end();
+      return;
+    }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response.writeHead(405, { Allow: 'GET, HEAD' }).end();
       return;
@@ -45,6 +55,7 @@ function createServer({ interval = 5000, value = '1234-ABCD-5678-EFGH', controlT
         Connection: 'keep-alive',
       });
       eventStreams.add(response);
+      response.write(usageEvent());
       const send = () => response.write(`event: state\ndata: ${JSON.stringify({
         id: 'text_sensor/Koppelcode (OpenQuatt)', state: value, value,
       })}\n\n`);

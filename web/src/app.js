@@ -1,6 +1,8 @@
 import qrcode from 'qrcode-generator';
 
 const SENSOR_ID = 'text_sensor/Koppelcode (OpenQuatt)';
+const USAGE_SWITCH_ID = 'switch/Usage statistics';
+const USAGE_SWITCH_URL = '/switch/Usage%20statistics';
 const NATIVE_URL = 'https://oi.esphome.io/v3/www.js';
 const THEME_KEY = 'openchill-theme';
 
@@ -28,9 +30,13 @@ root.innerHTML = `
   </header>
   <main>
     <div class="heading">
-      <h1><span class="overview-icon" aria-hidden="true">▦</span>Overzicht</h1>
+      <nav id="tabs" class="tabs" role="tablist" aria-label="Pagina's">
+        <button id="overview-tab" class="tab" type="button" role="tab" aria-selected="true" aria-controls="overview-panel" tabindex="0"><span aria-hidden="true">▦</span> Overzicht</button>
+        <button id="settings-tab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="settings-panel" tabindex="-1"><span aria-hidden="true">◇</span> Instellingen</button>
+      </nav>
       <span id="connection" class="connection" role="status" aria-live="polite">Verbinden met controller…</span>
     </div>
+    <div id="overview-panel" role="tabpanel" aria-labelledby="overview-tab">
     <section id="dashboard" aria-labelledby="pairing-title">
       <article class="card">
         <div><h2 id="pairing-title">Koppelen met OpenQuatt</h2>
@@ -48,6 +54,51 @@ root.innerHTML = `
       <p id="fallback-error" class="error" role="alert" hidden></p>
       <div id="native"></div>
     </section>
+    </div>
+    <section id="settings-panel" class="sharing card" role="tabpanel" aria-labelledby="settings-tab" hidden>
+      <p class="sharing-eyebrow">Privacy</p>
+      <h1>Vrijwillig gegevens delen</h1>
+      <p class="sharing-intro">Help OpenChill verbeteren door technische gegevens te delen. Je kiest zelf of je dit wilt inschakelen.</p>
+      <div class="sharing-option">
+        <div class="sharing-header">
+          <div class="sharing-heading"><span class="sharing-icon" aria-hidden="true"><svg class="oq-ot" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 19V5"></path><path d="M20 19H4"></path><rect x="7" y="11" width="3" height="5" rx="1"></rect><rect x="12" y="7" width="3" height="9" rx="1"></rect><rect x="17" y="3" width="3" height="13" rx="1"></rect></svg></span><div>
+            <h2>Technische statistieken delen</h2>
+            <p>Help OpenChill stabieler en betrouwbaarder te maken met technische systeeminformatie.</p>
+          </div></div>
+          <div class="switch-control">
+            <span id="usage-status" aria-live="polite">Onbekend</span>
+            <button id="usage-switch" class="switch" type="button" role="switch" aria-label="Technische statistieken delen" aria-checked="false" disabled><span></span></button>
+          </div>
+        </div>
+        <p id="usage-error" class="error" role="alert" hidden></p>
+        <div class="sharing-details">
+          <h3>Welke gegevens worden gedeeld?</h3>
+          <p class="sharing-notice">Gegevensverzending is nog niet geïmplementeerd. De onderstaande gegevens en het bericht zijn voorbeelden; er worden hiermee nog geen statistieken verzonden.</p>
+          <div class="sharing-columns">
+            <div>
+              <h4>▥ &nbsp;Voorbeeldgegevens</h4>
+              <dl class="sharing-list">
+                <dt>Installatie</dt><dd>Willekeurig ID en uptime</dd>
+                <dt>Software</dt><dd>Firmwareversie</dd>
+                <dt>Platform</dt><dd>Hardware en systeemstatus</dd>
+                <dt>Diagnose</dt><dd>Technische informatie voor het opsporen van problemen</dd>
+              </dl>
+            </div>
+            <div class="sharing-aside">
+              <h4>◷ &nbsp;Hoe vaak?</h4>
+              <p>Na inschakelen verstuurt OpenChill vrijwel direct en daarna ongeveer elk uur technische gegevens naar de OpenChill-loggingserver.</p>
+              <div class="sharing-why"><h4>ⓘ &nbsp;Waarom?</h4><p>Technische informatie kan helpen om problemen op te sporen en OpenChill te verbeteren.</p></div>
+            </div>
+          </div>
+          <details class="sharing-example"><summary>Voorbeeld van het verzonden bericht (JSON)</summary><pre>{
+  "voorbeeld": true,
+  "firmware": "0.0.0",
+  "uptime_seconden": 3600
+}</pre></details>
+          <p class="sharing-footnote">Dit voorbeeld bevat fictieve gegevens en is geen daadwerkelijk verzonden bericht.</p>
+        </div>
+      </div>
+    </section>
   </main>`;
 document.body.append(root);
 
@@ -60,6 +111,11 @@ const pairingQrError = root.querySelector('#pairing-qr-error');
 const dashboard = root.querySelector('#dashboard');
 const nativeContainer = root.querySelector('#native');
 const fallbackError = root.querySelector('#fallback-error');
+const tabs = root.querySelector('#tabs');
+const tabButtons = [...tabs.querySelectorAll('[role="tab"]')];
+const usageSwitch = root.querySelector('#usage-switch');
+const usageStatus = root.querySelector('#usage-status');
+const usageError = root.querySelector('#usage-error');
 let source = null;
 let watchdog;
 let retryTimer;
@@ -67,6 +123,84 @@ let nativeOpen = false;
 let loadPromise;
 let surfaceRevision = 0;
 let currentPairingValue = null;
+let usageValue = null;
+let usagePending = null;
+let usageTimer;
+let usageRevision = 0;
+
+function selectTab(tab) {
+  for (const button of tabButtons) {
+    const selected = button === tab;
+    button.setAttribute('aria-selected', String(selected));
+    button.tabIndex = selected ? 0 : -1;
+    root.querySelector(`#${button.getAttribute('aria-controls')}`).hidden = !selected;
+  }
+}
+
+for (const tab of tabButtons) {
+  tab.addEventListener('click', () => selectTab(tab));
+  tab.addEventListener('keydown', (event) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const index = tabButtons.indexOf(tab);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabButtons.length - 1
+      : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabButtons.length) % tabButtons.length;
+    selectTab(tabButtons[next]);
+    tabButtons[next].focus();
+  });
+}
+
+function renderUsage() {
+  usageSwitch.disabled = usageValue === null || usagePending !== null;
+  usageSwitch.setAttribute('aria-checked', String(usageValue === true));
+  usageStatus.textContent = usagePending !== null ? 'Bijwerken…' : usageValue === null ? 'Onbekend' : usageValue ? 'Aan' : 'Uit';
+}
+
+function resetUsage() {
+  clearTimeout(usageTimer);
+  usageRevision++;
+  usagePending = null;
+  usageValue = null;
+  renderUsage();
+}
+
+function setUsageValue(value) {
+  if (typeof value !== 'boolean') return;
+  usageValue = value;
+  if (usagePending === value) {
+    clearTimeout(usageTimer);
+    usagePending = null;
+    usageRevision++;
+  }
+  renderUsage();
+}
+
+usageSwitch.addEventListener('click', async () => {
+  if (usageValue === null || usagePending !== null) return;
+  const target = !usageValue;
+  const revision = ++usageRevision;
+  usagePending = target;
+  usageError.hidden = true;
+  renderUsage();
+  usageTimer = setTimeout(() => {
+    if (revision !== usageRevision) return;
+    resetUsage();
+    usageError.textContent = 'De nieuwe stand is niet bevestigd. Controleer de huidige stand en probeer opnieuw.';
+    usageError.hidden = false;
+    connect();
+  }, 10000);
+  try {
+    const response = await fetch(`${USAGE_SWITCH_URL}/${target ? 'turn_on' : 'turn_off'}`, { method: 'POST' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  } catch (error) {
+    if (revision !== usageRevision) return;
+    resetUsage();
+    usageError.textContent = 'De schakelaar kon niet worden bijgewerkt. Controleer de huidige stand en probeer opnieuw.';
+    usageError.hidden = false;
+    console.error('Schakelaar kon niet worden bijgewerkt:', error);
+    connect();
+  }
+});
 
 function readTheme() {
   try {
@@ -139,6 +273,7 @@ function stopEvents() {
   if (source) source.close();
   source = null;
   setPairingCode(null);
+  resetUsage();
 }
 
 function connect() {
@@ -160,6 +295,7 @@ function connect() {
     current.addEventListener('open', () => {
       if (source !== current) return;
       setPairingCode(null);
+      resetUsage();
       status('Verbonden', true);
       alive();
     });
@@ -174,13 +310,14 @@ function connect() {
         console.warn('Ongeldige status van ESPHome ontvangen:', error);
         return;
       }
-      if (payload?.id !== SENSOR_ID) return;
-      setPairingCode(payload.value);
+      if (payload?.id === SENSOR_ID) setPairingCode(payload.value);
+      if (payload?.id === USAGE_SWITCH_ID) setUsageValue(payload.value);
     });
     current.addEventListener('error', () => {
       if (source !== current) return;
       clearTimeout(watchdog);
       setPairingCode(null);
+      resetUsage();
       status('Verbinding verbroken. Opnieuw verbinden…');
     });
   } catch (error) {
@@ -221,6 +358,7 @@ surfaceButton.addEventListener('click', async () => {
     nativeOpen = false;
     nativeContainer.replaceChildren();
     dashboard.hidden = false;
+    tabs.hidden = false;
     connection.hidden = false;
     surfaceButton.textContent = 'Open standaardinterface';
     fallbackError.hidden = true;
@@ -230,6 +368,7 @@ surfaceButton.addEventListener('click', async () => {
   nativeOpen = true;
   stopEvents();
   dashboard.hidden = true;
+  tabs.hidden = true;
   connection.hidden = true;
   surfaceButton.textContent = 'Terug naar OpenChill';
   fallbackError.hidden = true;
@@ -242,6 +381,7 @@ surfaceButton.addEventListener('click', async () => {
     fallbackError.hidden = false;
     nativeOpen = false;
     dashboard.hidden = false;
+    tabs.hidden = false;
     connection.hidden = false;
     surfaceButton.textContent = 'Probeer standaardinterface opnieuw';
     connect();

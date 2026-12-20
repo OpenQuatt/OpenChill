@@ -2,6 +2,10 @@
 
 Elke controller heeft een eigen webpagina, op `http://chill-controller-a1b2c3.local` of op zijn IP-adres. Daar staat de koppelcode, en zie je wat de Chill doet en waarom hij het laatst stopte.
 
+De pagina opent op **Overzicht**. Via **Instellingen** kun je de schakelaar voor technische statistieken instellen. Deze staat bij een nieuwe installatie uit en bewaart je keuze. Het verzenden van statistieken is nog niet geïmplementeerd; de getoonde gegevens en het JSON-bericht zijn voorbeelden.
+
+De overige bediening en diagnose zijn bereikbaar via **Open standaardinterface** op het overzicht.
+
 ## Koppelen met OpenQuatt
 
 Bovenaan staat alles wat je bij het koppelen nodig hebt.

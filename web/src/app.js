@@ -1,6 +1,10 @@
+import qrcode from 'qrcode-generator';
+
 const SENSOR_ID = 'text_sensor/Koppelcode (OpenQuatt)';
 const NATIVE_URL = 'https://oi.esphome.io/v3/www.js';
 const THEME_KEY = 'openchill-theme';
+
+qrcode.stringToBytes = (value) => Array.from(new TextEncoder().encode(value));
 
 document.documentElement.lang = 'nl';
 document.title = 'OpenChill';
@@ -32,7 +36,9 @@ root.innerHTML = `
         <div><h2 id="pairing-title">Koppelen met OpenQuatt</h2>
         <p class="eyebrow">Koppelcode (OpenQuatt)</p>
         <p id="pairing-code" class="code" aria-live="polite">Onbekend</p>
-        <p class="hint">Vul deze code in bij Chill toevoegen in OpenQuatt.</p></div>
+        <p class="hint">Vul deze code in bij Chill toevoegen in OpenQuatt.</p>
+        <p id="pairing-qr-error" class="error" role="alert" hidden>De QR-code kon niet worden gemaakt. Gebruik de koppelcode hierboven.</p></div>
+        <svg id="pairing-qr" role="img" aria-label="QR-code met de koppelcode" hidden></svg>
       </article>
     </section>
     <section class="fallback" aria-labelledby="fallback-title">
@@ -49,6 +55,8 @@ const themeButton = root.querySelector('#theme');
 const surfaceButton = root.querySelector('#surface');
 const connection = root.querySelector('#connection');
 const code = root.querySelector('#pairing-code');
+const pairingQr = root.querySelector('#pairing-qr');
+const pairingQrError = root.querySelector('#pairing-qr-error');
 const dashboard = root.querySelector('#dashboard');
 const nativeContainer = root.querySelector('#native');
 const fallbackError = root.querySelector('#fallback-error');
@@ -58,6 +66,7 @@ let retryTimer;
 let nativeOpen = false;
 let loadPromise;
 let surfaceRevision = 0;
+let currentPairingValue = null;
 
 function readTheme() {
   try {
@@ -88,12 +97,48 @@ function status(text, connected = false) {
   connection.classList.toggle('connected', connected);
 }
 
+function setPairingCode(value) {
+  const next = typeof value === 'string' && value.trim() ? value : null;
+  if (next === currentPairingValue) return;
+  currentPairingValue = next;
+  code.textContent = next ?? 'Onbekend';
+  pairingQr.setAttribute('hidden', '');
+  pairingQr.replaceChildren();
+  pairingQrError.hidden = true;
+  if (next === null) return;
+
+  try {
+    const qr = qrcode(0, 'M');
+    qr.addData(next);
+    qr.make();
+    const size = qr.getModuleCount();
+    pairingQr.setAttribute('viewBox', `0 0 ${size + 8} ${size + 8}`);
+    const modules = document.createDocumentFragment();
+    for (let row = 0; row < size; row++) {
+      for (let col = 0; col < size; col++) {
+        if (!qr.isDark(row, col)) continue;
+        const module = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        module.setAttribute('x', col + 4);
+        module.setAttribute('y', row + 4);
+        module.setAttribute('width', '1');
+        module.setAttribute('height', '1');
+        modules.append(module);
+      }
+    }
+    pairingQr.append(modules);
+    pairingQr.removeAttribute('hidden');
+  } catch (error) {
+    console.error('QR-code kon niet worden gemaakt:', error);
+    pairingQrError.hidden = false;
+  }
+}
+
 function stopEvents() {
   clearTimeout(watchdog);
   clearTimeout(retryTimer);
   if (source) source.close();
   source = null;
-  code.textContent = 'Onbekend';
+  setPairingCode(null);
 }
 
 function connect() {
@@ -114,7 +159,7 @@ function connect() {
     };
     current.addEventListener('open', () => {
       if (source !== current) return;
-      code.textContent = 'Onbekend';
+      setPairingCode(null);
       status('Verbonden', true);
       alive();
     });
@@ -130,13 +175,12 @@ function connect() {
         return;
       }
       if (payload?.id !== SENSOR_ID) return;
-      code.textContent = typeof payload.value === 'string' && payload.value.trim()
-        ? payload.value : 'Onbekend';
+      setPairingCode(payload.value);
     });
     current.addEventListener('error', () => {
       if (source !== current) return;
       clearTimeout(watchdog);
-      code.textContent = 'Onbekend';
+      setPairingCode(null);
       status('Verbinding verbroken. Opnieuw verbinden…');
     });
   } catch (error) {

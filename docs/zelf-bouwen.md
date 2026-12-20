@@ -30,6 +30,10 @@ Brandt de rode led niet terwijl de firmware draait, dan is hij waarschijnlijk ac
 
 Flash hem op een reserve-ESP32 op hetzelfde netwerk als OpenQuatt en koppel hem zoals een echte Chill. Zijn koppelcode staat vast in de substitutions: een testcode, niet voor echt gebruik. Releases bevatten ook `chill-mock-*.bin`.
 
+## Webinterface ontwikkelen
+
+Voer in `web` eerst `npm ci` en daarna `npm run dev` uit. De ontwikkelserver is bereikbaar op `http://127.0.0.1:4173/` en toont voorbeelddata. Een nieuwe start vervangt een eerdere ontwikkelserver uit dezelfde werkmap; andere servers worden niet gestopt. Een ontwikkelserver van vóór deze wijziging moet je eenmalig zelf stoppen.
+
 ## Koppelprotocol
 
 OpenChill spreekt het chill-link-protocol van OpenQuatt, over UDP-poort 18530. De protocollogica staat in [`include/oq_chill_link_logic.h`](../include/oq_chill_link_logic.h), een ongewijzigde kopie uit OpenQuatt. Beide zijn GPL-3.0. Houd die kopie gelijk met OpenQuatt.

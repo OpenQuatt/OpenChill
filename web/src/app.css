@@ -49,10 +49,17 @@ body { margin: 0; background: linear-gradient(180deg, var(--background), var(--b
 #openchill .code { color: var(--text); font-size: clamp(1.6rem, 4vw, 2.25rem); font-weight: 750; letter-spacing: -.025em; overflow-wrap: anywhere; margin: 0 0 .65rem; }
 #openchill .hint, #openchill .fallback p { color: var(--muted); line-height: 1.5; }
 #openchill .hint { margin: 0; font-size: .9rem; }
+#openchill #pairing-qr { display: block; width: 168px; max-width: 100%; height: auto; margin-top: 1rem; background: #fff; fill: #000; shape-rendering: crispEdges; }
+#openchill .card .error { color: var(--danger); font-size: .9rem; }
 #openchill .fallback { margin-top: 1.25rem; }
 #openchill .fallback p { font-size: .9rem; }
 #openchill .fallback .error { color: var(--danger); }
 #openchill #native:not(:empty) { margin-top: 1.5rem; }
+@media (min-width: 640px) {
+  #openchill #dashboard .card { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 1.5rem; }
+  #openchill #dashboard .card > div { min-width: 0; }
+  #openchill #pairing-qr { flex: none; margin-top: 0; }
+}
 @media (max-width: 480px) {
   #openchill { padding: 1.25rem .85rem 3rem; }
   #openchill .topbar { align-items: flex-start; }

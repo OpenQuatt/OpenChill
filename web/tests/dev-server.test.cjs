@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
-const { createServer } = require('../dev-server.cjs');
+const { createServer, startServer } = require('../dev-server.cjs');
 
 test('ontwikkelserver levert assets en ESPHome-compatibele events zonder schrijf-API', async (t) => {
   const server = createServer({ interval: 20 });
@@ -25,4 +25,38 @@ test('ontwikkelserver levert assets en ESPHome-compatibele events zonder schrijf
   const payload = JSON.parse(event.split('\n')[1].slice(6));
   assert.equal(payload.id, 'text_sensor/Koppelcode (OpenQuatt)');
   assert.equal(payload.state, payload.value);
+});
+
+test('een nieuwe ontwikkelserver vervangt de vorige, ook met een open eventstream', async (t) => {
+  const first = await startServer({ port: 0 });
+  t.after(() => first.close());
+  const port = first.address().port;
+  const base = `http://127.0.0.1:${port}`;
+  const firstClosed = new Promise((resolve) => first.once('close', resolve));
+  const eventRequest = http.get(`${base}/events`);
+  t.after(() => eventRequest.destroy());
+  await new Promise((resolve, reject) => {
+    eventRequest.once('response', (response) => response.once('data', resolve));
+    eventRequest.once('error', reject);
+  });
+  assert.equal((await fetch(`${base}/__openchill_dev`, { headers: { Origin: 'http://example.test' } })).status, 403);
+  assert.equal((await fetch(`${base}/__openchill_dev`, {
+    method: 'POST', headers: { 'x-openchill-dev-token': 'invalid' },
+  })).status, 403);
+  const second = await startServer({ port });
+  t.after(() => second.close());
+  await firstClosed;
+  assert.equal((await fetch(`${base}/0.js`)).status, 200);
+});
+
+test('een andere server op dezelfde poort wordt niet gestopt', async (t) => {
+  const other = http.createServer((request, response) => {
+    response.writeHead(200, { 'Content-Type': 'application/json' })
+      .end(JSON.stringify({ workspace: 'andere werkmap', token: 'test' }));
+  });
+  await new Promise((resolve) => other.listen(0, '127.0.0.1', resolve));
+  t.after(() => other.close());
+  const port = other.address().port;
+  await assert.rejects(startServer({ port }), /andere server/);
+  assert.equal((await fetch(`http://127.0.0.1:${port}/`)).status, 200);
 });

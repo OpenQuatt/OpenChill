@@ -8,7 +8,7 @@ Bovenaan staat alles wat je bij het koppelen nodig hebt.
 
 | Onderdeel | Wat het is |
 |---|---|
-| **Koppelcode (OpenQuatt)** | de code die je in OpenQuatt invult |
+| **Koppelcode (OpenQuatt)** | de code die je in OpenQuatt invult, ook weergegeven als QR-code |
 | **Controller-id** | het vaste id van deze controller |
 | **OpenQuatt verbonden** | aan zolang OpenQuatt de Chill aanstuurt |
 

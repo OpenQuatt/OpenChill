@@ -7,8 +7,13 @@ wifi:
   power_save_mode: none
   ap:
     ssid: "${name} setup"
+
 captive_portal:
+
 improv_serial:
+
+provisioning:
+  timeout: 10min
 
 esp32_ble:
   io_capability: none

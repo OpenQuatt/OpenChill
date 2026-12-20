@@ -39,12 +39,6 @@ substitutions:
   link_name: "Chill"
   # Leeg = per apparaat een gegenereerde code (aanbevolen); of zet hier een vaste code.
   pairing_code: ""
-  # Status-leds (default = HCQ: geel/oranje GPIO1, rood GPIO2; pas aan voor je eigen board).
-  # status_led_red_pin: "GPIO2"
-  # status_led_orange_pin: "GPIO1"
-  # true als een led actief-laag is (gaat aan bij een lage pin).
-  #status_led_red_inverted: "false"
-  #status_led_orange_inverted: "false"
   # Beginwaarde van "Pompsnelheid" (5-100 %; daarna instelbaar op de controllerpagina en
   # bewaard). Met de inlaat op de aanvoer duwen de pompen van de warmtepomp het meeste water door
   # de Chill; op een eigen Chill gaven 5, 10 en 25 % genoeg flow, ook met die pompen uit. 10 % houdt
@@ -60,6 +54,8 @@ packages:
   - !include packages/buzzer.yaml
   - !include packages/modbus.yaml
   - !include packages/firmware.yaml
+  - !include packages/network.yaml
+  - !include packages/telemetry.yaml
 
 esphome:
   name: ${name}
@@ -96,18 +92,6 @@ psram:
 
 logger:
   level: INFO
-
-# --- Netwerk: WiFi ---
-# Wi-Fi stel je in via het setup-netwerk (captive portal) of over USB (Improv). Bewust geen
-# netwerk in deze YAML: dan bewaart ESPHome het ingestelde Wi-Fi onder een vaste sleutel en
-# blijft het bij elke firmware-update bewaard (met een netwerk hier gaat het bij elke nieuwe
-# build verloren).
-wifi:
-  power_save_mode: none
-  ap:
-    ssid: "${name} setup"
-captive_portal:
-improv_serial:
 
 # Klok (via internet) voor de tijd bij "Laatste stop"; zonder klok staat er de uptime.
 time:
@@ -152,10 +136,6 @@ sensor:
     name: "Uptime"
     entity_category: diagnostic
     update_interval: 60s
-  - platform: wifi_signal
-    name: "Wi-Fi signaal"
-    entity_category: diagnostic
-    update_interval: 30s
   - platform: template
     name: "Verbindingsverlies OpenQuatt"
     icon: "mdi:lan-disconnect"
@@ -216,6 +196,9 @@ button:
       - lambda: |-
           ESP_LOGW("chill-flow", "Doorstroomtest gestart vanaf de webpagina");
           chill_flow_test().local_request = true;
+
+  - platform: factory_reset
+    name: Factory reset
 
 # Ventilator op laag zolang de Chill aan staat maar de compressor stilstaat (wachttijd,
 # rusttijd, doel bereikt): anders blaast hij op de gekozen stand onverwarmde lucht.
@@ -306,7 +289,6 @@ interval:
     then:
       - lambda: |-
           // Link up once Wi-Fi runs (seeds the RNG), then follow OpenQuatt while it is linked.
-          //id(led_red).turn_on();  // firmware draait (elke tick, net als OpenQuatt zijn leds aanstuurt)
           if (!chill_link_begin("${pairing_code}")) return;
           auto &link = chill_link();
           const uint32_t now = millis();

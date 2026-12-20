@@ -1,0 +1,48 @@
+# --- Netwerk: WiFi ---
+# Wi-Fi stel je in via het setup-netwerk (captive portal) of over USB (Improv). Bewust geen
+# netwerk in deze YAML: dan bewaart ESPHome het ingestelde Wi-Fi onder een vaste sleutel en
+# blijft het bij elke firmware-update bewaard (met een netwerk hier gaat het bij elke nieuwe
+# build verloren).
+wifi:
+  power_save_mode: none
+  ap:
+    ssid: "${name} setup"
+captive_portal:
+improv_serial:
+
+esp32_ble:
+  io_capability: none
+  enable_on_boot: true
+  name: OpenChill
+  disable_bt_logs: false  # Default, saves flash
+  connection_timeout: 20s  # Default, matches client timeout
+  max_connections: 3  # Default, total BLE connections
+  max_notifications: 12  # Default, increase if needed
+
+improv_ble:
+  authorizer: none
+  on_start:
+    then:
+      - logger.log: "Improv awaiting authorization/authorized"
+  on_provisioned:
+    then:
+      - logger.log: "Improv provisioned"
+  on_provisioning:
+    then:
+      - logger.log: "Improv provisioning"
+  on_stop:
+    then:
+      - logger.log: "Improv stopped"
+  on_state:
+    then:
+      - if:
+          condition:
+            lambda: return state == improv::STATE_AUTHORIZED;
+          then:
+            - logger.log: "Improv state is STATE_AUTHORIZED"
+
+sensor:
+  - platform: wifi_signal
+    name: "Wi-Fi signaal"
+    entity_category: diagnostic
+    update_interval: 30s

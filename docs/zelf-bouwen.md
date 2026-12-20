@@ -1,6 +1,6 @@
 # Zelf bouwen
 
-Voor wie de firmware zelf bouwt, op een eigen board of met eigen instellingen. Met de OpenChill-printplaat of een Q-edition is dit niet nodig.
+Voor wie de firmware zelf bouwt, op een eigen board of met eigen instellingen. Met de OpenChill-printplaat is dit niet nodig.
 
 ## Eigen board
 
@@ -17,7 +17,7 @@ Een eigen build voor een andere chip werk je zelf bij, bijvoorbeeld met `esphome
 
 ## Status-leds
 
-Op een Q-edition, en op elk board met twee leds (pinnen via substitutions):
+Op een board met twee leds (pinnen via substitutions):
 
 - **rood** brandt zodra de firmware draait;
 - **oranje** brandt zolang de Chill aan staat, koelend of verwarmend.

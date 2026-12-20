@@ -39,7 +39,7 @@ De zware regeling blijft op het control board van de Chill: compressor, expansie
 ## Wat heb je nodig?
 
 - Een Quatt Chill op dezelfde cv-kring als je warmtepomp.
-- De OpenChill-printplaat. Die is nog in ontwikkeling; tot hij er is, kan een [Heatpump Controller Q-edition](docs/printplaat.md#nog-geen-printplaat-tijdelijk-een-q-edition) tijdelijk dienen.
+- De OpenChill-printplaat. Die is nog in ontwikkeling.
 - [OpenQuatt](https://openquatt.github.io/OpenQuatt/) vanaf v0.63.0 op je warmtepomp, om de Chill mee te laten draaien. Zonder OpenQuatt kan het ook, via [Home Assistant](docs/home-assistant.md).
 
 ## Hoe het in elkaar zit

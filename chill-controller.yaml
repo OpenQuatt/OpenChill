@@ -350,6 +350,8 @@ interval:
           if (linked) {
             auto cmd = oq_chill_link::controller_effective_command(link.controller, now);
             commanded_off = cmd.mode == oq_chill_link::Mode::OFF;
+            // The startup sound OpenQuatt chose (only sent when the buzzer package reported it).
+            if (cmd.startup_sound != oq_chill_link::kStartupSoundKeep) chill_sound_link().requested = cmd.startup_sound;
             if (guarded || flow_active) cmd.mode = oq_chill_link::Mode::OFF;
             const bool changed = !link.command_known || cmd.mode != link.last_mode || cmd.fan != link.last_fan ||
                                  !(cmd.setpoint_c == link.last_setpoint ||
@@ -491,6 +493,7 @@ interval:
             t.attention = chill_attention().reason;
             t.attention_min = chill_attention_minutes(now);
             t.release_min = t.attention == oq_chill_link::Attention::FROST_PAUSE ? chill_guard_release_minutes(now) : -1;
+            t.features = chill_sound_link().features;
             t.flags_valid = fresh;
             t.compressor = fresh && id(compressor_on).state;
             t.four_way = fresh && id(four_way_valve).state;

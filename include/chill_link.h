@@ -620,3 +620,16 @@ inline float chill_link_clamp_setpoint(float setpoint, float min_value, float ma
   const float rounded = roundf(setpoint);
   return rounded < min_value ? min_value : rounded > max_value ? max_value : rounded;
 }
+
+// --- Startup sound -------------------------------------------------------------------------------
+// packages/buzzer.yaml marks that this controller has a buzzer. The link then reports
+// kFeatureStartupSound to OpenQuatt, and leaves the sound OpenQuatt chose here for the package.
+// Without the package OpenQuatt never sends a sound, and nothing changes.
+struct ChillSoundLink {
+  uint8_t features = 0;                                   // oq_chill_link::kFeature* bits
+  uint8_t requested = oq_chill_link::kStartupSoundKeep;  // latest sound from OpenQuatt
+};
+inline ChillSoundLink& chill_sound_link() {
+  static ChillSoundLink s;
+  return s;
+}

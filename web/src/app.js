@@ -80,20 +80,32 @@ root.innerHTML = `
               <dl class="sharing-list">
                 <dt>Installatie</dt><dd>Een willekeurig installatie-ID</dd>
                 <dt>Hardware</dt><dd>Revisie, batch en serienummer</dd>
-                <dt>Diagnose</dt><dd>Maximale looptijd van de firmwareloop</dd>
+                <dt>Software</dt><dd>Firmwareversie, bericht-ID, tijdstip, uptime en herstartreden</dd>
+                <dt>Diagnose</dt><dd>Loopduur, chiptemperatuur, geheugen en wifi-signaalsterkte</dd>
               </dl>
             </div>
             <div class="sharing-aside">
               <h4>◷ &nbsp;Hoe vaak?</h4>
-              <p>Bij een ingestelde verbinding volgt na verbinding ongeveer anderhalve minuut later een bericht en daarna ongeveer elk uur.</p>
+              <p>Bij een ingestelde verbinding volgt na verbinding ongeveer anderhalve minuut later een bericht en daarna standaard ongeveer elk uur. Een eigen build kan een ander interval gebruiken.</p>
               <div class="sharing-why"><h4>ⓘ &nbsp;Waarom?</h4><p>Technische informatie kan helpen om problemen op te sporen en OpenChill te verbeteren.</p></div>
             </div>
           </div>
           <details class="sharing-example"><summary>Voorbeeld van het verzonden bericht (JSON)</summary><pre>{
   "installation_id": "12345678-1234-4123-8123-123456789abc",
+  "message_id": "12345678-1234-4123-8123-123456789def",
+  "firmware_version": "0.4.8",
+  "timestamp_s": 1797852849,
+  "uptime_s": 3704,
+  "heap_free_b": 111347,
+  "heap_min_free_b": 40060,
+  "heap_largest_block_b": 57344,
+  "psram_free_b": 5019696,
+  "loop_time_ms": 10,
+  "esp_internal_temp_c": 37.1,
+  "wifi_rssi_dbm": -53,
+  "reset_reason": "software",
   "hardware_revision": "1.0 (batch 2)",
-  "hardware_serial": 42,
-  "loop_time_ms": 10
+  "hardware_serial": 42
 }</pre></details>
           <p class="sharing-footnote">Dit voorbeeld bevat fictieve gegevens en is geen daadwerkelijk verzonden bericht.</p>
         </div>

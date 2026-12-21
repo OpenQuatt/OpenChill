@@ -4,7 +4,7 @@ Elke controller heeft een eigen webpagina, op `http://chill-controller-a1b2c3.lo
 
 De pagina opent op **Overzicht**. Via **Instellingen** kun je de schakelaar voor technische statistieken instellen. Deze staat standaard aan en bewaart je keuze. De standaardrelease verzendt voorlopig geen statistieken. Een eigen build kan verzending instellen zoals beschreven bij [Zelf bouwen](zelf-bouwen.md).
 
-Als verzending is ingesteld, bevat het bericht alleen een willekeurig installatie-ID, de hardwarerevisie met batch, het serienummer binnen de batch en de maximale firmwarelooptijd in milliseconden. Ontbrekende waarden worden `null`. Het ID blijft behouden bij een update of als je delen uitzet. Na verbinding volgt na ongeveer anderhalve minuut een bericht en daarna ongeveer elk uur. Uitzetten stopt nieuwe verzendingen; al ontvangen berichten worden niet automatisch verwijderd. De server ziet bij de verbinding technisch het bron-IP-adres.
+Als verzending is ingesteld, bevat het bericht een willekeurig installatie-ID, een bericht-ID, firmwareversie, tijdstip, uptime, hardwarerevisie met batch en serienummer, geheugengebruik, maximale firmwarelooptijd, chiptemperatuur, wifi-signaalsterkte en herstartreden. Ontbrekende sensorwaarden en een nog niet gesynchroniseerde klok worden `null`. Het installatie-ID blijft behouden bij een update of als je delen uitzet. Na verbinding volgt na ongeveer anderhalve minuut een bericht en daarna standaard ongeveer elk uur; bij een eigen build kan het interval afwijken. Uitzetten stopt nieuwe verzendingen; al ontvangen berichten worden niet automatisch verwijderd. De server ziet bij de verbinding technisch het bron-IP-adres.
 
 De overige bediening en diagnose zijn bereikbaar via **Open standaardinterface** op het overzicht.
 

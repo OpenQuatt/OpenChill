@@ -49,5 +49,6 @@ improv_ble:
 sensor:
   - platform: wifi_signal
     name: "Wi-Fi signaal"
+    id: usage_wifi_signal
     entity_category: diagnostic
     update_interval: 30s

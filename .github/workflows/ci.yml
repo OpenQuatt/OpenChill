@@ -28,6 +28,11 @@ jobs:
           npm ci
           npm test
 
+      - name: Test telemetry payload
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror tests/telemetry_payload_test.cpp -o /tmp/openchill-telemetry-test
+          /tmp/openchill-telemetry-test
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -36,6 +41,9 @@ jobs:
 
       - name: Install ESPHome
         run: pip install -r .github/requirements-esphome.txt
+
+      - name: Test telemetry configuration
+        run: python -m unittest discover -s tests -p telemetry_config_test.py
 
       - name: Cache ESPHome / PlatformIO
         uses: actions/cache@v4

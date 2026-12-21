@@ -187,7 +187,11 @@ test('tabs openen op overzicht en ondersteunen toetsenbord en standaardinterface
   assert.equal(document.querySelector('#settings-panel').hidden, false);
   assert.match(document.querySelector('#settings-panel').textContent, /standaardrelease verzendt voorlopig geen statistieken/);
   const example = JSON.parse(document.querySelector('.sharing-example pre').textContent);
-  assert.deepEqual(Object.keys(example), ['installation_id', 'hardware_revision', 'hardware_serial', 'loop_time_ms']);
+  assert.deepEqual(Object.keys(example).sort(), [
+    'esp_internal_temp_c', 'firmware_version', 'hardware_revision', 'hardware_serial', 'heap_free_b',
+    'heap_largest_block_b', 'heap_min_free_b', 'installation_id', 'loop_time_ms', 'message_id',
+    'psram_free_b', 'reset_reason', 'timestamp_s', 'uptime_s', 'wifi_rssi_dbm',
+  ]);
   overview.click();
   document.querySelector('#surface').click();
   assert.equal(document.querySelector('#tabs').hidden, true);

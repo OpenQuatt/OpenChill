@@ -36,8 +36,6 @@ struct ChillLinkState {
   uint32_t last_modbus_ms = 0;
   bool modbus_seen = false;
   bool was_linked = false;
-  bool linked_seen = false;  // OpenQuatt linked since boot, last at last_linked_ms
-  uint32_t last_linked_ms = 0;
   bool command_known = false;
   oq_chill_link::Mode last_mode = oq_chill_link::Mode::OFF;
   float last_setpoint = NAN;
@@ -88,16 +86,6 @@ inline bool chill_link_begin(const char* configured_code) {
 inline bool chill_link_linked() {
   const ChillLinkState& s = chill_link();
   return s.ready && oq_chill_link::controller_linked(s.controller, esphome::millis());
-}
-
-// OpenQuatt was linked within this window: it is still in charge while it is briefly quiet (an
-// update, a restart), so the button only holds the unit off or releases it. After that the
-// button switches the unit on and off again, as without OpenQuatt.
-static constexpr uint32_t kChillOpenQuattMemoryMs = 15UL * 60UL * 1000UL;
-
-inline bool chill_link_recently_linked(uint32_t now_ms) {
-  const ChillLinkState& s = chill_link();
-  return s.linked_seen && static_cast<uint32_t>(now_ms - s.last_linked_ms) < kChillOpenQuattMemoryMs;
 }
 
 // Call whenever a Modbus read from the board succeeds.
@@ -320,7 +308,7 @@ inline ChillAttention& chill_attention() {
 // Call every status tick. protection_held: the unit was switched on but its board holds a
 // temporary protection (operating status 7) and does not start.
 inline oq_chill_link::Attention chill_attention_update(uint32_t now_ms, bool fresh, ChillGuardReason guard,
-                                                       bool board_fault, bool protection_held, bool local_off) {
+                                                       bool board_fault, bool protection_held) {
   using oq_chill_link::Attention;
   Attention reason = Attention::NONE;
   if (!fresh) {
@@ -333,8 +321,6 @@ inline oq_chill_link::Attention chill_attention_update(uint32_t now_ms, bool fre
     reason = Attention::FROST_PAUSE;
   } else if (guard == ChillGuardReason::AFTER_TRIP) {
     reason = Attention::FROST_WAIT;
-  } else if (local_off) {
-    reason = Attention::LOCAL_OFF;
   } else if (protection_held) {
     reason = Attention::UNIT_PROTECTION;
   }
@@ -374,8 +360,8 @@ inline void chill_diag_link_lost(uint32_t now_ms) {
 
 // Call every tick with fresh board data. `when` is a short time text (clock time or uptime).
 inline void chill_diag_update(uint32_t now_ms, bool fresh, bool compressor_on, const char* when, bool guarded,
-                              uint16_t protections, uint16_t protections2, int operating_status, bool local_off,
-                              bool commanded_off, bool is_working) {
+                              uint16_t protections, uint16_t protections2, int operating_status, bool commanded_off,
+                              bool is_working) {
   ChillDiag& d = chill_diag();
   if (!fresh) return;
   if (d.compressor_was_on && !compressor_on) {
@@ -384,7 +370,6 @@ inline void chill_diag_update(uint32_t now_ms, bool fresh, bool compressor_on, c
     const char* why = guarded                 ? "bewaking (vorstbeveiliging)"
                       : protections != 0      ? "beveiliging van het board"
                       : protections2 != 0     ? "beveiliging van het board (2)"
-                      : local_off             ? "uit met de knop"
                       : recent_link_loss      ? "verbinding met OpenQuatt weg"
                       : commanded_off         ? "OpenQuatt stuurde uit"
                       : !is_working           ? "aan/uit stond op 0"
@@ -647,4 +632,11 @@ struct ChillSoundLink {
 inline ChillSoundLink& chill_sound_link() {
   static ChillSoundLink s;
   return s;
+}
+
+// Presses of the on/off button while OpenQuatt is linked (packages/button.yaml). The telemetry
+// carries the counter; OpenQuatt switches the unit on or off for each new press.
+inline uint8_t& chill_button_presses() {
+  static uint8_t presses = 0;
+  return presses;
 }

@@ -1,11 +1,19 @@
 # Aan/uit-knop op de OpenChill-printplaat (GPIO0, naar massa; de interne pull-up houdt hem hoog).
 #
-# Zonder OpenQuatt zet de knop de Chill aan of uit. Met OpenQuatt beslist OpenQuatt wanneer de Chill
-# draait; de knop zet hem dan lokaal uit, en hij blijft uit tot je weer drukt. OpenQuatt ziet dat als
-# "uit met de knop" (attention LOCAL_OFF) en zet de Chill daarna zelf weer in.
+# Met OpenQuatt gekoppeld telt de controller de drukken en geeft hij ze door in de meetwaarden
+# (kFeatureButton). OpenQuatt zet bij elke druk de Chill om: van aan naar uit, of van uit terug naar
+# de stand van daarvoor. De knop en OpenQuatt bedienen zo dezelfde instelling: wat je het laatst
+# doet, telt. Zonder OpenQuatt zet de knop de Chill zelf aan of uit, met de laatste instellingen
+# van het board.
 #
 # Gebruik: zet in chill-controller.yaml onder substitutions de pin, bv. button_pin: "GPIO0", en neem
 # dit pakket op.
+
+esphome:
+  on_boot:
+    - priority: 600
+      then:
+        - lambda: chill_sound_link().features |= oq_chill_link::kFeatureButton;
 
 binary_sensor:
   - platform: gpio
@@ -23,34 +31,12 @@ binary_sensor:
       - delayed_on_off: 30ms
     on_press:
       - lambda: |-
-          // Was OpenQuatt het afgelopen kwartier gekoppeld, dan blijft hij de baas, ook als hij even
-          // zwijgt (update, herstart): de knop houdt de Chill dan alleen uit of geeft hem weer vrij.
-          const bool openquatt = chill_link_linked() || chill_link_recently_linked(millis());
-          if (id(button_off).state) {
-            // Weer vrij: met OpenQuatt beslist OpenQuatt, zonder OpenQuatt gaat hij aan.
-            id(button_off).turn_off();
-            if (!openquatt) id(unit_on).make_call().set_value(1).perform();
-            ESP_LOGW("chill-button", "Knop: Chill weer vrij%s", openquatt ? " voor OpenQuatt" : " en aan");
-          } else if (!openquatt && id(unit_on).state != 1) {
-            id(unit_on).make_call().set_value(1).perform();
-            ESP_LOGW("chill-button", "Knop: Chill aan");
+          if (chill_link_linked()) {
+            // OpenQuatt beslist: hij ziet de nieuwe druk in de meetwaarden en zet de Chill om.
+            chill_button_presses()++;
+            ESP_LOGW("chill-button", "Knop ingedrukt: doorgegeven aan OpenQuatt");
           } else {
-            id(button_off).turn_on();  // zet de Chill ook meteen uit (on_turn_on)
-            ESP_LOGW("chill-button", "Knop: Chill uit, tot je weer drukt");
+            const bool on = id(unit_on).state == 1;
+            id(unit_on).make_call().set_value(on ? 0 : 1).perform();
+            ESP_LOGW("chill-button", "Knop: Chill %s", on ? "uit" : "aan");
           }
-
-switch:
-  # Aan zolang de Chill met de knop is uitgezet. Blijft bewaard, zodat hij ook na een stroomstoring uit
-  # blijft. Uitzetten op de webpagina of in Home Assistant geeft de Chill weer vrij.
-  - platform: template
-    id: button_off
-    name: "Uit met de knop"
-    icon: "mdi:power"
-    optimistic: true
-    restore_mode: RESTORE_DEFAULT_OFF
-    # Meteen naar flash (anders pas binnen een minuut), zodat de stand een stroomstoring overleeft.
-    on_turn_on:
-      - number.set: { id: unit_on, value: 0 }
-      - lambda: global_preferences->sync();
-    on_turn_off:
-      - lambda: global_preferences->sync();

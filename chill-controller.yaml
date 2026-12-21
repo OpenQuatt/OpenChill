@@ -348,7 +348,10 @@ interval:
           }
           const bool local_off = id(button_off).state;
           bool commanded_off = false;
-          if (linked) link.ever_linked = true;
+          if (linked) {
+            link.linked_seen = true;
+            link.last_linked_ms = now;
+          }
           if (linked) {
             auto cmd = oq_chill_link::controller_effective_command(link.controller, now);
             commanded_off = cmd.mode == oq_chill_link::Mode::OFF;
@@ -423,7 +426,7 @@ interval:
                 id(system_protections_2).has_state() ? static_cast<uint16_t>(id(system_protections_2).state) : 0;
             const int opst = id(operating_status).has_state() ? static_cast<int>(id(operating_status).state) : -1;
             chill_diag_update(now, board_fresh, id(compressor_on).state, when, guarded, protections, protections2, opst,
-                              commanded_off, id(unit_on).state == 1);
+                              local_off, commanded_off, id(unit_on).state == 1);
           }
       - udp.write:
           id: link_udp

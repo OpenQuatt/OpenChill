@@ -19,6 +19,13 @@ light:
       - id: sk6805_chain
         from: 0
         to: 0
+    effects:
+      - pulse:
+          name: "Waterbak ontbreekt"
+          transition_length: 1500ms
+          update_interval: 1500ms
+          min_brightness: 0%
+          max_brightness: 100%
   - platform: partition
     id: led_warning
     name: "Light Warning"
@@ -33,6 +40,18 @@ light:
       - id: sk6805_chain
         from: 2
         to: 2
+    effects:
+      - strobe:
+          name: "Wi-Fi instellen"
+          colors:
+            - state: true
+              brightness: 100%
+              red: 0%
+              green: 0%
+              blue: 100%
+              duration: 500ms
+            - state: false
+              duration: 500ms
   - platform: partition
     id: led_button
     name: "Light button"
@@ -40,3 +59,145 @@ light:
       - id: sk6805_chain
         from: 3
         to: 6
+    # Van wit naar rood (verwarmen) of blauw (koelen) en terug, in 3 seconden.
+    effects:
+      - strobe:
+          name: "Verwarmen"
+          colors:
+            - state: true
+              brightness: 100%
+              red: 100%
+              green: 100%
+              blue: 100%
+              duration: 1500ms
+              transition_length: 1500ms
+            - state: true
+              brightness: 100%
+              red: 100%
+              green: 0%
+              blue: 0%
+              duration: 1500ms
+              transition_length: 1500ms
+      - strobe:
+          name: "Koelen"
+          colors:
+            - state: true
+              brightness: 100%
+              red: 100%
+              green: 100%
+              blue: 100%
+              duration: 1500ms
+              transition_length: 1500ms
+            - state: true
+              brightness: 100%
+              red: 0%
+              green: 0%
+              blue: 100%
+              duration: 1500ms
+              transition_length: 1500ms
+
+# De lampjes schakelen alleen bij een wissel van toestand: elke seconde opnieuw aanzetten zou het
+# knipperen of pulseren steeds laten herbeginnen.
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          // Wi-Fi-lampje: knippert blauw zolang de controller nog geen Wi-Fi-netwerk kent. Verbonden is
+          // het wit, maar alleen als de Chill aan staat, zodat het niet dag en nacht brandt.
+          {
+            enum : int8_t { kWifiOff, kWifiSetup, kWifiConnected };
+            static int8_t wifi_shown = -1;
+            const int8_t wifi = !wifi::global_wifi_component->has_sta() ? kWifiSetup
+                                : wifi::global_wifi_component->is_connected() && id(unit_on).state == 1
+                                    ? kWifiConnected
+                                    : kWifiOff;
+            if (wifi != wifi_shown) {
+              wifi_shown = wifi;
+              if (wifi == kWifiSetup) {
+                id(led_wifi).turn_on().set_effect("Wi-Fi instellen").perform();
+              } else if (wifi == kWifiConnected) {
+                id(led_wifi).turn_on().set_effect("None").set_rgb(1.0f, 1.0f, 1.0f).set_brightness(1.0f).perform();
+              } else {
+                id(led_wifi).turn_off().perform();
+              }
+            }
+          }
+
+          // Waterbak-lampje: pulseert blauw als de waterbak ontbreekt, brandt rood als hij vol is.
+          {
+            using oq_chill_link::WaterTank;
+            static int8_t tank_shown = -1;
+            const WaterTank tank = chill_link_tank(chill_link_modbus_fresh(millis()), id(tank_present).state,
+                                                   id(tank_half).state, id(tank_full).state);
+            const int8_t shown = tank == WaterTank::MISSING || tank == WaterTank::FULL ? static_cast<int8_t>(tank) : 0;
+            if (shown != tank_shown) {
+              tank_shown = shown;
+              if (tank == WaterTank::MISSING) {
+                id(led_water_level).turn_on().set_rgb(0.0f, 0.0f, 1.0f).set_effect("Waterbak ontbreekt").perform();
+              } else if (tank == WaterTank::FULL) {
+                id(led_water_level).turn_on().set_effect("None").set_rgb(1.0f, 0.0f, 0.0f).set_brightness(1.0f).perform();
+              } else {
+                id(led_water_level).turn_off().perform();
+              }
+            }
+          }
+
+          // Warning-lampje: alleen bij een storing, met de reden die ook naar OpenQuatt gaat. Rood als
+          // de Chill hulp nodig heeft, oranje als hij vanzelf weer verder kan.
+          {
+            using oq_chill_link::Attention;
+            enum : int8_t { kWarningOff, kWarningOrange, kWarningRed };
+            static int8_t warning_shown = -1;
+            int8_t warning = kWarningOff;
+            switch (chill_attention().reason) {
+              case Attention::UNIT_SILENT:  // geen antwoord van het board; na een herstart krijgt het 30 s
+                warning = millis() > 30000 ? kWarningRed : kWarningOff;
+                break;
+              case Attention::UNIT_FAULT:   // het board meldt een storing
+              case Attention::UNIT_LOCKED:  // vergrendeld na herhaalde beveiligingen; stroom eraf nodig
+              case Attention::FROST_PAUSE:  // herhaald vorstgevaar: urenlang uit
+                warning = kWarningRed;
+                break;
+              case Attention::FROST_WAIT:       // na een vorstbeveiliging: wacht tot het water warm is
+              case Attention::UNIT_PROTECTION:  // tijdelijke beveiliging van het board
+                warning = kWarningOrange;
+                break;
+              default:
+                break;
+            }
+            if (warning != warning_shown) {
+              warning_shown = warning;
+              if (warning == kWarningOff) {
+                id(led_warning).turn_off().perform();
+              } else {
+                const float green = warning == kWarningOrange ? 0.3f : 0.0f;
+                id(led_warning).turn_on().set_rgb(1.0f, green, 0.0f).set_brightness(1.0f).perform();
+              }
+            }
+          }
+
+          // Knoplampje: uit als de Chill uit staat, anders wit. Verwarmt of koelt het board, dan
+          // pulseert het naar rood of blauw (de running mode zoals het board hem meldt).
+          {
+            enum : int8_t { kButtonOff, kButtonWhite, kButtonHeat, kButtonCool };
+            static int8_t button_shown = -1;
+            const bool fresh = chill_link_modbus_fresh(millis());
+            const float running = id(running_mode).state;
+            const int8_t button = id(unit_on).state != 1 ? kButtonOff
+                                  : !fresh               ? kButtonWhite
+                                  : running == 2         ? kButtonHeat
+                                  : running == 1         ? kButtonCool
+                                                         : kButtonWhite;
+            if (button != button_shown) {
+              button_shown = button;
+              if (button == kButtonOff) {
+                id(led_button).turn_off().perform();
+              } else if (button == kButtonHeat) {
+                id(led_button).turn_on().set_effect("Verwarmen").perform();
+              } else if (button == kButtonCool) {
+                id(led_button).turn_on().set_effect("Koelen").perform();
+              } else {
+                id(led_button).turn_on().set_effect("None").set_rgb(1.0f, 1.0f, 1.0f).set_brightness(1.0f).perform();
+              }
+            }
+          }

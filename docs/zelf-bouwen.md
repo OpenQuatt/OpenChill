@@ -23,14 +23,9 @@ Als de schakelaar **Technische statistieken delen** aanstaat, publiceert de cont
 
 Het interval is instelbaar met `usage_telemetry_interval` in `chill-controller.yaml`, bijvoorbeeld `"1h"` of `"30s"` voor een testbuild. Bij een mislukte verzending volgt een herpoging met hetzelfde bericht-ID, beginnend na vijf minuten en oplopend tot maximaal één uur. Bij het uitzetten wordt geen wachtrij bewaard.
 
-## Status-leds
+## Status-leds en knop
 
-Op een board met twee leds (pinnen via substitutions):
-
-- **rood** brandt zodra de firmware draait;
-- **oranje** brandt zolang de Chill aan staat, koelend of verwarmend.
-
-Brandt de rode led niet terwijl de firmware draait, dan is hij waarschijnlijk actief-laag. Zet dan `status_led_red_inverted` of `status_led_orange_inverted` op `true`.
+De printplaat heeft een keten van SK6805-leds op GPIO2 (`packages/light.yaml`) en een aan/uit-knop op GPIO0 naar massa (`packages/button.yaml`, pin via `button_pin`). Wat de lampjes en de knop doen, staat bij [Lampjes en knop](printplaat.md#lampjes-en-knop).
 
 ## Testen zonder Chill: de mock
 

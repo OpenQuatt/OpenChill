@@ -26,6 +26,7 @@ Bovenaan staat alles wat je bij het koppelen nodig hebt.
 | **Ventilatorstand** | laag, normaal of hoog |
 | **Ventilator laag als compressor stilstaat** | standaard aan: geen koude lucht tijdens de wachttijd van de compressor |
 | **Pompsnelheid** | 5 tot 100 %, standaard 10 %. De controller bewaart de stand |
+| **Uit met de knop** | aan zolang de Chill met de knop op de printplaat is uitgezet. Zet hem uit om de Chill weer vrij te geven. Zie [Lampjes en knop](printplaat.md#lampjes-en-knop) |
 
 Is de Chill gekoppeld, dan bepaalt OpenQuatt de modus, de doeltemperatuur en de ventilatorstand. Wat je hier verandert, zet OpenQuatt binnen een paar seconden terug. De pompsnelheid stel je altijd hier in.
 

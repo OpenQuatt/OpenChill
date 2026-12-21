@@ -217,6 +217,7 @@ enum class Attention : uint8_t {
   FROST_WAIT = 4,       // after a frost protection: off until the unit has rested and its water side is warm (fault)
   FROST_PAUSE = 5,      // after repeated frost protections: off until a fixed time (fault)
   UNIT_PROTECTION = 6,  // the unit holds a temporary protection and does not start yet (no fault)
+  LOCAL_OFF = 7,        // switched off with the button on the controller, until pressed again (no fault)
   UNSUPPORTED = 0xff,
 };
 

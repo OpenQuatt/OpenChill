@@ -308,7 +308,7 @@ inline ChillAttention& chill_attention() {
 // Call every status tick. protection_held: the unit was switched on but its board holds a
 // temporary protection (operating status 7) and does not start.
 inline oq_chill_link::Attention chill_attention_update(uint32_t now_ms, bool fresh, ChillGuardReason guard,
-                                                       bool board_fault, bool protection_held) {
+                                                       bool board_fault, bool protection_held, bool local_off) {
   using oq_chill_link::Attention;
   Attention reason = Attention::NONE;
   if (!fresh) {
@@ -321,6 +321,8 @@ inline oq_chill_link::Attention chill_attention_update(uint32_t now_ms, bool fre
     reason = Attention::FROST_PAUSE;
   } else if (guard == ChillGuardReason::AFTER_TRIP) {
     reason = Attention::FROST_WAIT;
+  } else if (local_off) {
+    reason = Attention::LOCAL_OFF;
   } else if (protection_held) {
     reason = Attention::UNIT_PROTECTION;
   }

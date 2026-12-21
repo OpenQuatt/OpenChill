@@ -30,6 +30,7 @@ substitutions:
   rs485_rx_pin: "GPIO13"
   rs485_mode_pin: "GPIO12"
   buzzer_pin: "GPIO38"
+  button_pin: "GPIO0"
   modbus_address: "0x02"
   poll_interval: "5s"
   # Fail-safe: zet de Chill uit als de master (HA/OpenQuatt) langer dan dit weg is.
@@ -52,6 +53,7 @@ packages:
   - !include packages/light.yaml
   - !include packages/efuses.yaml
   - !include packages/buzzer.yaml
+  - !include packages/button.yaml
   - !include packages/modbus.yaml
   - !include packages/firmware.yaml
   - !include packages/network.yaml
@@ -71,9 +73,6 @@ esphome:
     - include/oq_chill_link_logic.h
     - include/chill_link.h
   on_boot:
-    - priority: 200   # na het initialiseren van de GPIO-uitgangen (die starten 'uit')
-      then:
-        - light.turn_on: led_warning   # firmware draait
     - priority: -100
       then:
         - delay: 10s
@@ -312,7 +311,9 @@ interval:
                                    (id(operating_status).has_state() && id(operating_status).state == 9);
           const bool oq_flow_request =
               linked && oq_chill_link::controller_effective_command(link.controller, now).flow_test;
-          const auto flow_phase = chill_flow_test_update(now, oq_flow_request, board_fresh, guarded || board_fault,
+          const bool local_off = id(button_off).state;
+          const auto flow_phase = chill_flow_test_update(now, oq_flow_request, board_fresh,
+                                                         guarded || board_fault || local_off,
                                                          id(compressor_on).state, id(flow_switch).state,
                                                          chill_link_count(board_fresh, id(pump_rpm)));
           // Ontluchten: OpenQuatt circulates; the unit's compressor and pump stay off. The flow
@@ -352,7 +353,8 @@ interval:
             commanded_off = cmd.mode == oq_chill_link::Mode::OFF;
             // The startup sound OpenQuatt chose (only sent when the buzzer package reported it).
             if (cmd.startup_sound != oq_chill_link::kStartupSoundKeep) chill_sound_link().requested = cmd.startup_sound;
-            if (guarded || flow_active) cmd.mode = oq_chill_link::Mode::OFF;
+            // Uit met de knop houdt de Chill ook uit als OpenQuatt hem aan wil.
+            if (guarded || flow_active || local_off) cmd.mode = oq_chill_link::Mode::OFF;
             const bool changed = !link.command_known || cmd.mode != link.last_mode || cmd.fan != link.last_fan ||
                                  !(cmd.setpoint_c == link.last_setpoint ||
                                    (isnan(cmd.setpoint_c) && isnan(link.last_setpoint)));
@@ -380,7 +382,12 @@ interval:
               link.last_fan = cmd.fan;
               link.last_apply_ms = now;
             }
-          } else if (link.was_linked) {
+          } else if (!link.was_linked && local_off && id(unit_on).state == 1) {
+            // Zonder OpenQuatt heeft iemand de Chill aangezet (Home Assistant, de webpagina): dan
+            // geldt de knop niet meer.
+            id(button_off).turn_off();
+          }
+          if (!linked && link.was_linked) {
             // OpenQuatt went quiet (its commands time out after 30 s): fail safe.
             ESP_LOGW("chill-link", "OpenQuatt link lost -> Chill fail-safe uit");
             chill_diag_link_lost(now);
@@ -417,8 +424,6 @@ interval:
             chill_diag_update(now, board_fresh, id(compressor_on).state, when, guarded, protections, protections2, opst,
                               commanded_off, id(unit_on).state == 1);
           }
-          // Oranje led: brandt zolang de Chill aan staat (aan/uit zoals het board het meldt).
-          if (id(unit_on).state == 1) id(led_button).turn_on(); else id(led_button).turn_off();
       - udp.write:
           id: link_udp
           data: !lambda |-
@@ -451,7 +456,7 @@ interval:
             // Why, for OpenQuatt's Chill page (sent with the telemetry).
             const bool protection_held = fresh && id(unit_on).state == 1 && id(operating_status).has_state() &&
                                          id(operating_status).state == 7;
-            chill_attention_update(now, fresh, guard, board_fault, protection_held);
+            chill_attention_update(now, fresh, guard, board_fault, protection_held, id(button_off).state);
             status.water_out_c = fresh ? id(water_out_temp).state : NAN;
             status.tank = chill_link_tank(fresh, id(tank_present).state, id(tank_half).state, id(tank_full).state);
             // Same MAC suffix as the hostname, so OpenQuatt lists two controllers apart.

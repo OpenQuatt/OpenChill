@@ -23,13 +23,15 @@ binary_sensor:
       - delayed_on_off: 30ms
     on_press:
       - lambda: |-
-          const bool linked = chill_link_linked();
+          // Was OpenQuatt sinds de start gekoppeld, dan blijft hij de baas, ook als hij even zwijgt
+          // (update, herstart): de knop houdt de Chill dan alleen uit of geeft hem weer vrij.
+          const bool openquatt = chill_link_linked() || chill_link().ever_linked;
           if (id(button_off).state) {
             // Weer vrij: met OpenQuatt beslist OpenQuatt, zonder OpenQuatt gaat hij aan.
             id(button_off).turn_off();
-            if (!linked) id(unit_on).make_call().set_value(1).perform();
-            ESP_LOGW("chill-button", "Knop: Chill weer vrij%s", linked ? " voor OpenQuatt" : " en aan");
-          } else if (!linked && id(unit_on).state != 1) {
+            if (!openquatt) id(unit_on).make_call().set_value(1).perform();
+            ESP_LOGW("chill-button", "Knop: Chill weer vrij%s", openquatt ? " voor OpenQuatt" : " en aan");
+          } else if (!openquatt && id(unit_on).state != 1) {
             id(unit_on).make_call().set_value(1).perform();
             ESP_LOGW("chill-button", "Knop: Chill aan");
           } else {
@@ -46,5 +48,9 @@ switch:
     icon: "mdi:power"
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
+    # Meteen naar flash (anders pas binnen een minuut), zodat de stand een stroomstoring overleeft.
     on_turn_on:
       - number.set: { id: unit_on, value: 0 }
+      - lambda: global_preferences->sync();
+    on_turn_off:
+      - lambda: global_preferences->sync();

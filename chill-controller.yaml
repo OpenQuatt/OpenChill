@@ -311,9 +311,8 @@ interval:
                                    (id(operating_status).has_state() && id(operating_status).state == 9);
           const bool oq_flow_request =
               linked && oq_chill_link::controller_effective_command(link.controller, now).flow_test;
-          const bool local_off = id(button_off).state;
-          const auto flow_phase = chill_flow_test_update(now, oq_flow_request, board_fresh,
-                                                         guarded || board_fault || local_off,
+          // Uit met de knop blokkeert de test niet: alleen de pomp draait, de compressor blijft uit.
+          const auto flow_phase = chill_flow_test_update(now, oq_flow_request, board_fresh, guarded || board_fault,
                                                          id(compressor_on).state, id(flow_switch).state,
                                                          chill_link_count(board_fresh, id(pump_rpm)));
           // Ontluchten: OpenQuatt circulates; the unit's compressor and pump stay off. The flow
@@ -347,7 +346,9 @@ interval:
               write_board(id(board_manual_pump), chill_link_pump_code(id(pump_speed_percent).state));
             }
           }
+          const bool local_off = id(button_off).state;
           bool commanded_off = false;
+          if (linked) link.ever_linked = true;
           if (linked) {
             auto cmd = oq_chill_link::controller_effective_command(link.controller, now);
             commanded_off = cmd.mode == oq_chill_link::Mode::OFF;

@@ -36,6 +36,7 @@ struct ChillLinkState {
   uint32_t last_modbus_ms = 0;
   bool modbus_seen = false;
   bool was_linked = false;
+  bool ever_linked = false;  // OpenQuatt linked since boot: the button then only holds or releases
   bool command_known = false;
   oq_chill_link::Mode last_mode = oq_chill_link::Mode::OFF;
   float last_setpoint = NAN;

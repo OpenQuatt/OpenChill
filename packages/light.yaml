@@ -59,8 +59,15 @@ light:
       - id: sk6805_chain
         from: 3
         to: 6
-    # Van wit naar rood (verwarmen) of blauw (koelen) en terug, in 3 seconden.
+    # Van wit naar rood (verwarmen) of blauw (koelen) en terug, in 3 seconden; blauw pulserend
+    # tijdens de doorstroomtest.
     effects:
+      - pulse:
+          name: "Doorstroomtest"
+          transition_length: 1s
+          update_interval: 1s
+          min_brightness: 0%
+          max_brightness: 100%
       - strobe:
           name: "Verwarmen"
           colors:
@@ -176,18 +183,21 @@ interval:
             }
           }
 
-          // Knoplampje: uit als de Chill uit staat, anders wit. Verwarmt of koelt het board, dan
-          // pulseert het naar rood of blauw (de running mode zoals het board hem meldt).
+          // Knoplampje: pulseert blauw tijdens de doorstroomtest. Verder uit als de Chill uit staat,
+          // anders wit; verwarmt of koelt het board, dan pulseert het naar rood of blauw (de running
+          // mode zoals het board hem meldt).
           {
-            enum : int8_t { kButtonOff, kButtonWhite, kButtonHeat, kButtonCool };
+            enum : int8_t { kButtonOff, kButtonWhite, kButtonHeat, kButtonCool, kButtonFlowTest };
             static int8_t button_shown = -1;
             const bool fresh = chill_link_modbus_fresh(millis());
             const float running = id(running_mode).state;
-            const int8_t button = id(unit_on).state != 1 ? kButtonOff
-                                  : !fresh               ? kButtonWhite
-                                  : running == 2         ? kButtonHeat
-                                  : running == 1         ? kButtonCool
-                                                         : kButtonWhite;
+            const bool flow_test = chill_flow_test().phase != ChillFlowPhase::IDLE;
+            const int8_t button = flow_test                ? kButtonFlowTest
+                                  : id(unit_on).state != 1 ? kButtonOff
+                                  : !fresh                 ? kButtonWhite
+                                  : running == 2           ? kButtonHeat
+                                  : running == 1           ? kButtonCool
+                                                           : kButtonWhite;
             if (button != button_shown) {
               button_shown = button;
               if (button == kButtonOff) {
@@ -196,6 +206,8 @@ interval:
                 id(led_button).turn_on().set_effect("Verwarmen").perform();
               } else if (button == kButtonCool) {
                 id(led_button).turn_on().set_effect("Koelen").perform();
+              } else if (button == kButtonFlowTest) {
+                id(led_button).turn_on().set_rgb(0.0f, 0.0f, 1.0f).set_effect("Doorstroomtest").perform();
               } else {
                 id(led_button).turn_on().set_effect("None").set_rgb(1.0f, 1.0f, 1.0f).set_brightness(1.0f).perform();
               }

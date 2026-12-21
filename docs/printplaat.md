@@ -46,6 +46,6 @@ Open de webpagina van de controller (zie [Firmware en Wi-Fi](installeren.md#de-c
 | **Wi-Fi** | knippert blauw: nog geen Wi-Fi ingesteld. Wit: verbonden, alleen zolang de Chill aan staat |
 | **Storing** | oranje: een storing die vanzelf overgaat, zoals wachten na een vorstbeveiliging of een tijdelijke beveiliging van het board. Rood: de Chill heeft hulp nodig, bijvoorbeeld omdat het board niet antwoordt of een storing meldt. Uit: geen storing |
 | **Waterbak** | pulseert blauw: de waterbak ontbreekt. Rood: de waterbak is vol |
-| **Knop** | pulseert van wit naar rood bij verwarmen en van wit naar blauw bij koelen. Wit: de Chill staat aan maar verwarmt of koelt niet. Uit: de Chill staat uit |
+| **Knop** | pulseert van wit naar rood bij verwarmen en van wit naar blauw bij koelen. Pulseert blauw: de [doorstroomtest](doorstroomtest.md) loopt. Wit: de Chill staat aan maar verwarmt of koelt niet. Uit: de Chill staat uit |
 
 De knop is de aan/uit-knop. Zonder OpenQuatt zet hij de Chill aan of uit. Met OpenQuatt zet hij de Chill uit, en die blijft uit tot je weer drukt, ook na een stroomstoring. OpenQuatt meldt dan **Uitgezet met de knop op de Chill**. Druk je opnieuw, dan stuurt OpenQuatt de Chill weer aan.

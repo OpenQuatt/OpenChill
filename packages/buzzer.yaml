@@ -9,6 +9,10 @@
 # speelt hij meteen een keer af. "Eigen melodie" speelt de RTTTL uit "Eigen melodie (RTTTL)".
 # De melodieen zelf staan in include/chill_sounds.h.
 #
+# De aan/uit-knop (packages/button.yaml) speelt bij aan hetzelfde geluid en bij uit een korte
+# dalende toon, zodat je meteen hoort dat de druk is aangekomen. Staat het geluid op "uit", dan blijft
+# ook de knop stil.
+#
 # De KLJ-5020 heeft een blokgolf nodig (geen gelijkspanning) en trekt tot 110 mA, dus via een
 # transistor met een diode over de buzzer. Hij is het luidst rond 4 kHz en 10 tot 15 dB zachter
 # onder 3,5 kHz; daarom spelen de melodieen in octaaf 6 en 7.
@@ -25,7 +29,18 @@ esphome:
     # Vroeg: OpenQuatt moet in de eerste meetwaarden al zien dat deze controller een geluid neemt.
     - priority: 600
       then:
-        - lambda: chill_sound_link().features |= oq_chill_link::kFeatureStartupSound;
+        - lambda: |-
+            chill_sound_link().features |= oq_chill_link::kFeatureStartupSound;
+            chill_on_off_shown().sound = [](bool on) {
+              const std::string sound = id(startup_sound).current_option();
+              if (on) {
+                id(play_startup_sound).execute(sound);
+              } else if (sound != "uit") {
+                id(play_startup_sound).stop();
+                id(buzzer).stop();
+                id(buzzer).play("uit:d=16,o=7,b=200:e,c");
+              }
+            };
     - priority: 200
       then:
         - if:

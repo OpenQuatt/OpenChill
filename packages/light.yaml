@@ -103,19 +103,35 @@ light:
               duration: 1500ms
               transition_length: 1500ms
 
-# De lampjes schakelen alleen bij een wissel van toestand: elke seconde opnieuw aanzetten zou het
-# knipperen of pulseren steeds laten herbeginnen.
+esphome:
+  on_boot:
+    - priority: 600
+      then:
+        # Een druk op de knop toont de nieuwe stand meteen, niet pas bij de volgende seconde.
+        - lambda: "chill_on_off_shown().lights = []() { id(update_lights).execute(); };"
+
+# Elke seconde, en meteen na een druk op de knop.
 interval:
   - interval: 1s
     then:
+      - script.execute: update_lights
+
+# De lampjes schakelen alleen bij een wissel van toestand: elke seconde opnieuw aanzetten zou het
+# knipperen of pulseren steeds laten herbeginnen. "Aan" is de stand van de aan/uit-knop: wat
+# OpenQuatt toont, of net na een druk de nieuwe stand (chill_on_off in include/chill_link.h).
+script:
+  - id: update_lights
+    then:
       - lambda: |-
+          const bool switched_on = chill_on_off(millis(), id(unit_on).state == 1);
+
           // Wi-Fi-lampje: knippert blauw zolang de controller nog geen Wi-Fi-netwerk kent. Verbonden is
-          // het wit, maar alleen als de Chill aan staat, zodat het niet dag en nacht brandt.
+          // het wit, maar alleen als de Chill aan staat, zodat het niet brandt terwijl hij uit staat.
           {
             enum : int8_t { kWifiOff, kWifiSetup, kWifiConnected };
             static int8_t wifi_shown = -1;
             const int8_t wifi = !wifi::global_wifi_component->has_sta() ? kWifiSetup
-                                : wifi::global_wifi_component->is_connected() && id(unit_on).state == 1
+                                : wifi::global_wifi_component->is_connected() && switched_on
                                     ? kWifiConnected
                                     : kWifiOff;
             if (wifi != wifi_shown) {
@@ -185,7 +201,7 @@ interval:
 
           // Knoplampje: pulseert blauw tijdens de doorstroomtest. Verder uit als de Chill uit staat,
           // anders wit; verwarmt of koelt het board, dan pulseert het naar rood of blauw (de running
-          // mode zoals het board hem meldt).
+          // mode zoals het board hem meldt). Net uitgezet blijft het niet pulseren tot het board stopt.
           {
             enum : int8_t { kButtonOff, kButtonWhite, kButtonHeat, kButtonCool, kButtonFlowTest };
             static int8_t button_shown = -1;
@@ -193,7 +209,7 @@ interval:
             const float running = id(running_mode).state;
             const bool flow_test = chill_flow_test().phase != ChillFlowPhase::IDLE;
             const int8_t button = flow_test                ? kButtonFlowTest
-                                  : id(unit_on).state != 1 ? kButtonOff
+                                  : !switched_on           ? kButtonOff
                                   : !fresh                 ? kButtonWhite
                                   : running == 2           ? kButtonHeat
                                   : running == 1           ? kButtonCool

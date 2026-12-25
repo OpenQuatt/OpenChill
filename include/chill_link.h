@@ -640,3 +640,69 @@ inline uint8_t& chill_button_presses() {
   static uint8_t presses = 0;
   return presses;
 }
+
+// --- On/off feedback ---------------------------------------------------------------------------
+// A press of the on/off button shows at once what it does, before OpenQuatt (or the board) has
+// switched the unit, which takes several seconds: the lights follow the new on/off and the buzzer
+// plays the startup sound (on) or a short tone (off).
+// Without OpenQuatt: how long a press's target is shown at most, and how long the board's reads may
+// lag behind a write.
+static constexpr uint32_t kChillPressShownMs = 20000;
+static constexpr uint32_t kChillPressSettleMs = 6000;
+// With OpenQuatt: how old its last command may be for a press to be shown (it sends every 2 s).
+static constexpr uint32_t kChillCommandFreshMs = 2 * oq_chill_link::kCommandIntervalMs + 1000;
+
+struct ChillOnOffShown {
+  bool pending = false;  // without OpenQuatt: a press's target is shown
+  bool on = false;
+  uint32_t since_ms = 0;
+  void (*sound)(bool on) = nullptr;  // set by packages/buzzer.yaml
+  void (*lights)() = nullptr;        // set by packages/light.yaml: show the state now
+};
+inline ChillOnOffShown& chill_on_off_shown() {
+  static ChillOnOffShown s;
+  return s;
+}
+
+// The on/off the lights show; `known` tells whether a press can be shown at once.
+// - Linked to an OpenQuatt that sends its on/off and the presses it handled (command bytes 38-39):
+//   that on/off, flipped once for every press it has not handled yet. A unit that is on but idle
+//   or held off counts as on.
+// - Linked otherwise (an older OpenQuatt, one that takes no presses now, or no command for a few
+//   seconds): OpenQuatt's on/off when it sends it, else whether the board runs. A press shows
+//   nothing; OpenQuatt alone decides what it does.
+// - Not linked: whether the board runs, or after a press the on/off it switches the board to, until
+//   the board's reads agree.
+inline bool chill_on_off(uint32_t now_ms, bool board_on, bool* known = nullptr) {
+  ChillOnOffShown& s = chill_on_off_shown();
+  const ChillLinkState& link = chill_link();
+  if (link.ready && oq_chill_link::controller_linked(link.controller, now_ms)) {
+    s.pending = false;
+    const oq_chill_link::Command cmd = oq_chill_link::controller_effective_command(link.controller, now_ms);
+    const bool exact = cmd.on_off != oq_chill_link::OnOff::UNKNOWN && cmd.presses_handled >= 0 &&
+                       oq_chill_link::seen_within(link.controller.command_seen, now_ms, kChillCommandFreshMs);
+    if (known != nullptr) *known = exact;
+    if (!exact) return cmd.on_off == oq_chill_link::OnOff::UNKNOWN ? board_on : cmd.on_off == oq_chill_link::OnOff::ON;
+    const uint8_t unhandled = static_cast<uint8_t>(chill_button_presses() - static_cast<uint8_t>(cmd.presses_handled));
+    return (cmd.on_off == oq_chill_link::OnOff::ON) != ((unhandled & 1) != 0);
+  }
+  if (known != nullptr) *known = true;
+  const uint32_t age = now_ms - s.since_ms;
+  if (s.pending && ((s.on == board_on && age >= kChillPressSettleMs) || age >= kChillPressShownMs)) s.pending = false;
+  return s.pending ? s.on : board_on;
+}
+
+// Without OpenQuatt a press switches the board itself: show its target until the board agrees.
+inline void chill_on_off_target(uint32_t now_ms, bool on) {
+  ChillOnOffShown& s = chill_on_off_shown();
+  s.pending = true;
+  s.on = on;
+  s.since_ms = now_ms;
+}
+
+// Sound and lights for the on/off a press leads to.
+inline void chill_on_off_feedback(bool on) {
+  const ChillOnOffShown& s = chill_on_off_shown();
+  if (s.sound != nullptr) s.sound(on);
+  if (s.lights != nullptr) s.lights();
+}

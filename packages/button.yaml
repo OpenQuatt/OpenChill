@@ -1,10 +1,16 @@
 # Aan/uit-knop op de OpenChill-printplaat (GPIO0, naar massa; de interne pull-up houdt hem hoog).
 #
-# Met OpenQuatt gekoppeld telt de controller de drukken en geeft hij ze door in de meetwaarden
-# (kFeatureButton). OpenQuatt zet bij elke druk de Chill om: van aan naar uit, of van uit terug naar
-# de stand van daarvoor. De knop en OpenQuatt bedienen zo dezelfde instelling: wat je het laatst
+# Met OpenQuatt gekoppeld telt de controller de drukken en geeft hij ze meteen door in de
+# meetwaarden (kFeatureButton). OpenQuatt zet bij elke druk de Chill om: van aan naar uit, of van uit
+# naar verwarmen of koelen. De knop en OpenQuatt bedienen zo dezelfde instelling: wat je het laatst
 # doet, telt. Zonder OpenQuatt zet de knop de Chill zelf aan of uit, met de laatste instellingen
 # van het board.
+#
+# Een druk laat meteen zien wat hij doet, ook al duurt het een paar seconden voordat de Chill echt
+# aan of uit gaat: de lampjes volgen de nieuwe stand en de buzzer speelt het opstartgeluid (aan) of
+# een korte toon (uit). Daarvoor stuurt OpenQuatt mee of de Chill bij hem aan of uit staat en welke
+# drukken hij al verwerkt heeft (chill_on_off in include/chill_link.h). Met een OpenQuatt die dat niet
+# meestuurt, blijft het bordje stil en volgt het de Chill zelf.
 #
 # Gebruik: zet in chill-controller.yaml onder substitutions de pin, bv. button_pin: "GPIO0", en neem
 # dit pakket op.
@@ -31,12 +37,19 @@ binary_sensor:
       - delayed_on_off: 30ms
     on_press:
       - lambda: |-
+          const uint32_t now = millis();
+          bool known = false;
+          const bool on = !chill_on_off(now, id(unit_on).state == 1, &known);
           if (chill_link_linked()) {
             // OpenQuatt beslist: hij ziet de nieuwe druk in de meetwaarden en zet de Chill om.
             chill_button_presses()++;
             ESP_LOGW("chill-button", "Knop ingedrukt: doorgegeven aan OpenQuatt");
           } else {
-            const bool on = id(unit_on).state == 1;
-            id(unit_on).make_call().set_value(on ? 0 : 1).perform();
-            ESP_LOGW("chill-button", "Knop: Chill %s", on ? "uit" : "aan");
+            id(unit_on).make_call().set_value(on ? 1 : 0).perform();
+            chill_on_off_target(now, on);
+            ESP_LOGW("chill-button", "Knop: Chill %s", on ? "aan" : "uit");
           }
+          // Laat meteen horen en zien wat de druk doet, als dat vaststaat.
+          if (known) chill_on_off_feedback(on);
+      # De nieuwe druk meteen naar OpenQuatt, niet pas bij de volgende meetwaarden.
+      - script.execute: send_link_telemetry

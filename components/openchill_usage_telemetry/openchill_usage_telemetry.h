@@ -27,7 +27,6 @@ class UsageTelemetry : public Component {
   void set_interval(uint32_t value) { interval_ = value; }
   void set_usage_switch(switch_::Switch *value) { usage_switch_ = value; }
   void set_clock(time::RealTimeClock *value) { clock_ = value; }
-  void set_loop_time(sensor::Sensor *value) { loop_time_ = value; }
   void set_internal_temperature(sensor::Sensor *value) { internal_temperature_ = value; }
   void set_wifi_signal(sensor::Sensor *value) { wifi_signal_ = value; }
   void set_hardware_major(sensor::Sensor *value) { hardware_major_ = value; }
@@ -60,7 +59,6 @@ class UsageTelemetry : public Component {
   uint32_t interval_{3600000};
   switch_::Switch *usage_switch_{nullptr};
   time::RealTimeClock *clock_{nullptr};
-  sensor::Sensor *loop_time_{nullptr};
   sensor::Sensor *internal_temperature_{nullptr};
   sensor::Sensor *wifi_signal_{nullptr};
   sensor::Sensor *hardware_major_{nullptr};
@@ -68,6 +66,9 @@ class UsageTelemetry : public Component {
   sensor::Sensor *hardware_batch_{nullptr};
   sensor::Sensor *hardware_serial_{nullptr};
 
+  uint32_t last_loop_timetag_{0};
+  uint32_t max_loop_time_{0};
+  float loop_time_ms_{std::numeric_limits<float>::quiet_NaN()};
   std::array<uint8_t, 16> id_bytes_{};
   ESPPreferenceObject id_preference_;
   bool id_loaded_{false};

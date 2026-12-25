@@ -18,7 +18,6 @@ CONF_INTERVAL = "interval"
 CONF_USAGE_SWITCH = "usage_switch"
 CONF_CLOCK = "clock"
 SENSORS = (
-    "loop_time",
     "internal_temperature",
     "wifi_signal",
     "hardware_major",

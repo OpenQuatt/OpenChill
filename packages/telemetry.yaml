@@ -9,26 +9,7 @@ external_components:
     components: [openchill_usage_telemetry]
     refresh: always
 
-debug:
-  update_interval: 5s
-
 sensor:
-  - platform: debug
-    free:
-      name: "Heap Free"
-    block:
-      name: "Heap Max Block"
-    min_free:
-      name: "Heap Min Free"
-    fragmentation:
-      name: "Heap Fragmentation"
-    loop_time:
-      name: "Loop Time"
-      id: usage_loop_time
-    psram:
-      name: "Free PSRAM"
-    cpu_frequency:
-      name: "CPU Frequency"
   - platform: internal_temperature
     id: usage_internal_temperature
     internal: true
@@ -40,6 +21,7 @@ switch:
     id: send_usage_statistics
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
+
 openchill_usage_telemetry:
   broker: mqtt.openquatt.nl
   port: 8883
@@ -48,7 +30,6 @@ openchill_usage_telemetry:
   interval: 1h
   usage_switch: send_usage_statistics
   clock: sntp_time
-  loop_time: usage_loop_time
   internal_temperature: usage_internal_temperature
   wifi_signal: usage_wifi_signal
   hardware_major: hardware_major

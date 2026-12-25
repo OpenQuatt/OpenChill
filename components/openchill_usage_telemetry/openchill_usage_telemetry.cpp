@@ -28,6 +28,7 @@ namespace {
 static const char *const TAG = "openchill.usage_telemetry";
 static constexpr uint32_t INITIAL_DELAY = 90000;
 static constexpr uint32_t SESSION_TIMEOUT = 30000;
+static constexpr uint32_t LOOP_TIME_INTERVAL = 5000;
 
 std::string uuid(const std::array<uint8_t, 16> &bytes) {
   char text[37];
@@ -78,6 +79,10 @@ void UsageTelemetry::setup() {
       fnv1_hash("openchill_usage_telemetry_id"));
   enabled_.store(usage_switch_->has_state() && usage_switch_->state);
   usage_switch_->add_on_state_callback([this](bool state) { this->set_enabled_(state); });
+  Component::set_interval(LOOP_TIME_INTERVAL, [this]() {
+    loop_time_ms_ = static_cast<float>(max_loop_time_);
+    max_loop_time_ = 0;
+  });
 }
 
 void UsageTelemetry::set_enabled_(bool enabled) {
@@ -140,7 +145,7 @@ bool UsageTelemetry::build_payload_() {
       now.is_valid(), now.timestamp, static_cast<uint64_t>(esp_timer_get_time()) / 1000000ULL,
       heap_caps_get_free_size(MALLOC_CAP_INTERNAL), heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
       heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
-      sensor_value(loop_time_), sensor_value(internal_temperature_), sensor_value(wifi_signal_),
+      loop_time_ms_, sensor_value(internal_temperature_), sensor_value(wifi_signal_),
       sensor_value(hardware_major_), sensor_value(hardware_minor_), sensor_value(hardware_batch_),
       sensor_value(hardware_serial_)};
   if (!build_telemetry_payload(snapshot, payload_)) {
@@ -169,6 +174,9 @@ bool UsageTelemetry::notify_worker_(Command command) {
 }
 
 void UsageTelemetry::loop() {
+  const uint32_t loop_start = App.get_loop_component_start_time();
+  max_loop_time_ = std::max(max_loop_time_, loop_start - last_loop_timetag_);
+  last_loop_timetag_ = loop_start;
   if (start_done_.exchange(false)) starting_.store(false);
   if (cleanup_done_.exchange(false)) {
     session_ = false;

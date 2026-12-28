@@ -1,0 +1,43 @@
+esphome:
+  name: efuse-reader-test
+
+esp32:
+  variant: esp32s3
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [efuse_reader]
+
+sensor:
+  - platform: efuse_reader
+    block: 0
+    hex_fields:
+      - id: block_zero
+        start_bit: 0
+        bit_length: 192
+  - platform: efuse_reader
+    block: 1
+    fields:
+      - id: block_one_last_bit
+        start_bit: 191
+        bit_length: 1
+  - platform: efuse_reader
+    block: 3
+    fields:
+      - id: numeric_field
+        start_bit: 31
+        bit_length: 24
+    hex_fields:
+      - id: user_block
+        start_bit: 0
+        bit_length: 256
+  - platform: efuse_reader
+    block: 10
+    hex_fields:
+      - id: block_ten
+        start_bit: 255
+        bit_length: 1

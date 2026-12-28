@@ -33,6 +33,11 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror tests/telemetry_payload_test.cpp -o /tmp/openchill-telemetry-test
           /tmp/openchill-telemetry-test
 
+      - name: Test eFuse bit extraction
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror tests/efuse_bits_test.cpp -o /tmp/openchill-efuse-test
+          /tmp/openchill-efuse-test
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -44,6 +49,9 @@ jobs:
 
       - name: Test telemetry configuration
         run: python -m unittest discover -s tests -p telemetry_config_test.py
+
+      - name: Test eFuse configuration
+        run: python -m unittest discover -s tests -p efuse_config_test.py
 
       - name: Cache ESPHome / PlatformIO
         uses: actions/cache@v4
@@ -74,6 +82,9 @@ jobs:
 
       - name: Compile firmware
         run: esphome compile chill-controller.yaml
+
+      - name: Compile eFuse reader test configuration
+        run: esphome compile tests/efuse_reader_test.yaml
 
       - name: Validate & compile mock
         run: |

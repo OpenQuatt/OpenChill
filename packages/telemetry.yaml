@@ -20,7 +20,12 @@ switch:
     name: Usage statistics
     id: send_usage_statistics
     optimistic: true
-    restore_mode: RESTORE_DEFAULT_OFF  # delen is vrijwillig: pas na een eigen keuze
+    restore_mode: RESTORE_DEFAULT_ON
+  - platform: template
+    name: Usage statistics confirmed
+    id: usage_statistics_confirmed
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
 
 openchill_usage_telemetry:
   broker: mqtt.openquatt.nl

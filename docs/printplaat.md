@@ -3,14 +3,14 @@
 De OpenChill-printplaat komt in de Chill en praat over RS485 met het control board. Hij krijgt zijn stroom van de Chill zelf, dus er gaat geen losse voeding of kabel naar buiten.
 
 > [!NOTE]
-> De printplaat is nog in ontwikkeling. Deze pagina krijgt foto's en de precieze stappen zodra hij klaar is.
+> Foto's en de precieze stappen volgen nog op deze pagina.
 
 > [!WARNING]
 > De Chill bevat een compressor met **R290 (propaan)**. Haal altijd eerst de stroom eraf, met de stekker of de werkschakelaar. Twijfel je over de aansluitingen, stop dan en laat het een vakbekwaam installateur doen.
 
 ## Wat je nodig hebt
 
-- een OpenChill-printplaat;
+- een [OpenChill-printplaat](https://electropaultje.nl/product/heatpump-controller-c-edition/);
 - een laptop of computer met Chrome of Edge en een USB-kabel, als je de firmware zelf wilt installeren of Wi-Fi via USB wilt instellen;
 - de naam en het wachtwoord van het Wi-Fi-netwerk waar OpenQuatt op zit.
 

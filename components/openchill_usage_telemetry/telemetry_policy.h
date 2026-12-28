@@ -6,6 +6,10 @@
 namespace esphome {
 namespace openchill_usage_telemetry {
 
+constexpr bool telemetry_permitted(bool usage_known, bool usage_enabled, bool confirmation_known, bool confirmed) {
+  return usage_known && usage_enabled && confirmation_known && confirmed;
+}
+
 inline bool time_reached(uint32_t now, uint32_t target) {
   return static_cast<int32_t>(now - target) >= 0;
 }

@@ -23,6 +23,7 @@ class TelemetryConfigTest(unittest.TestCase):
             "username": "user",
             "password": "password",
             "usage_switch": "test_switch",
+            "confirmation_switch": "test_confirmation",
             "clock": "test_clock",
             **{name: "test_" + name for name in component.SENSORS},
         }
@@ -43,6 +44,11 @@ class TelemetryConfigTest(unittest.TestCase):
     def test_configured_option_is_not_accepted(self):
         with self.assertRaises(cv.Invalid):
             component.CONFIG_SCHEMA({**self.config, "configured": True})
+
+    def test_confirmation_switch_is_required(self):
+        del self.config["confirmation_switch"]
+        with self.assertRaises(cv.Invalid):
+            component.CONFIG_SCHEMA(self.config)
 
 
 if __name__ == "__main__":

@@ -15,7 +15,8 @@ const files = {
 
 function createServer({ interval = 5000, value = '1234-ABCD-5678-EFGH', controlToken } = {}) {
   const eventStreams = new Set();
-  let usageStatistics = false;
+  let usageStatistics = true;
+  let usageConfirmed = false;
   const usageEvent = () => `event: state\ndata: ${JSON.stringify({
     id: 'switch/Usage statistics', state: usageStatistics ? 'ON' : 'OFF', value: usageStatistics,
   })}\n\n`;
@@ -42,6 +43,18 @@ function createServer({ interval = 5000, value = '1234-ABCD-5678-EFGH', controlT
       usageStatistics = path.endsWith('/turn_on');
       for (const stream of eventStreams) stream.write(usageEvent());
       response.writeHead(200).end();
+      return;
+    }
+    if (path === '/openchill-usage-confirmation') {
+      if (request.method === 'GET') {
+        response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+          .end(JSON.stringify({ confirmed: usageConfirmed }));
+      } else if (request.method === 'POST') {
+        usageConfirmed = true;
+        response.writeHead(200).end();
+      } else {
+        response.writeHead(405, { Allow: 'GET, POST' }).end();
+      }
       return;
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {

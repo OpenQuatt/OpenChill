@@ -11,6 +11,7 @@
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/switch/switch.h"
 #include "esphome/components/time/real_time_clock.h"
+#include "esphome/components/web_server_base/web_server_base.h"
 #include "esphome/core/component.h"
 #include "esphome/core/preferences.h"
 #include "esphome/core/static_task.h"
@@ -18,7 +19,7 @@
 namespace esphome {
 namespace openchill_usage_telemetry {
 
-class UsageTelemetry : public Component {
+class UsageTelemetry : public Component, public AsyncWebHandler {
  public:
   void set_broker(const std::string &value) { broker_ = value; }
   void set_port(uint16_t value) { port_ = value; }
@@ -26,6 +27,8 @@ class UsageTelemetry : public Component {
   void set_password(const std::string &value) { password_ = value; }
   void set_interval(uint32_t value) { interval_ = value; }
   void set_usage_switch(switch_::Switch *value) { usage_switch_ = value; }
+  void set_confirmation_switch(switch_::Switch *value) { confirmation_switch_ = value; }
+  void set_web_server_base(web_server_base::WebServerBase *value) { web_server_base_ = value; }
   void set_clock(time::RealTimeClock *value) { clock_ = value; }
   void set_internal_temperature(sensor::Sensor *value) { internal_temperature_ = value; }
   void set_wifi_signal(sensor::Sensor *value) { wifi_signal_ = value; }
@@ -38,6 +41,8 @@ class UsageTelemetry : public Component {
   void loop() override;
   void dump_config() override;
   float get_setup_priority() const override { return setup_priority::LATE; }
+  bool canHandle(AsyncWebServerRequest *request) const override;
+  void handleRequest(AsyncWebServerRequest *request) override;
 
  protected:
   enum class Command : uint32_t { START = 1, CLEANUP = 2 };
@@ -49,6 +54,7 @@ class UsageTelemetry : public Component {
   bool cleanup_client_();
   void schedule_retry_();
   void set_enabled_(bool enabled);
+  void update_permission_();
   static void worker_(void *arg);
   static void mqtt_event_(void *arg, esp_event_base_t base, int32_t event_id, void *event_data);
 
@@ -58,6 +64,8 @@ class UsageTelemetry : public Component {
   uint16_t port_{8883};
   uint32_t interval_{3600000};
   switch_::Switch *usage_switch_{nullptr};
+  switch_::Switch *confirmation_switch_{nullptr};
+  web_server_base::WebServerBase *web_server_base_{nullptr};
   time::RealTimeClock *clock_{nullptr};
   sensor::Sensor *internal_temperature_{nullptr};
   sensor::Sensor *wifi_signal_{nullptr};
@@ -93,6 +101,7 @@ class UsageTelemetry : public Component {
   uint8_t stop_failures_{0};
   bool disconnect_requested_{false};
   std::atomic<bool> enabled_{false};
+  std::atomic<bool> confirmed_{false};
   std::atomic<bool> cancelled_{false};
   std::atomic<bool> closing_{false};
   std::atomic<bool> starting_{false};

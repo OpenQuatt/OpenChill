@@ -22,7 +22,6 @@ switch:
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
   - platform: template
-    name: Usage statistics confirmed
     id: usage_statistics_confirmed
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
@@ -34,6 +33,7 @@ openchill_usage_telemetry:
   password: openchill
   interval: 1h
   usage_switch: send_usage_statistics
+  confirmation_switch: usage_statistics_confirmed
   clock: sntp_time
   internal_temperature: usage_internal_temperature
   wifi_signal: usage_wifi_signal

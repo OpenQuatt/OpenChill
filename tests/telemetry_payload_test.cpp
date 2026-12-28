@@ -10,6 +10,15 @@ using esphome::openchill_usage_telemetry::build_telemetry_payload;
 using esphome::openchill_usage_telemetry::is_expected_ack;
 using esphome::openchill_usage_telemetry::retry_delay;
 using esphome::openchill_usage_telemetry::time_reached;
+using esphome::openchill_usage_telemetry::telemetry_permitted;
+
+constexpr bool permission_cases() {
+  for (int mask = 0; mask < 16; ++mask) {
+    if (telemetry_permitted(mask & 1, mask & 2, mask & 4, mask & 8) != (mask == 15)) return false;
+  }
+  return true;
+}
+static_assert(permission_cases(), "Telemetry requires a known, enabled switch and confirmed choice");
 
 int main() {
   TelemetrySnapshot s{

@@ -3,6 +3,7 @@ import qrcode from 'qrcode-generator';
 const SENSOR_ID = 'text_sensor/Koppelcode (OpenQuatt)';
 const USAGE_SWITCH_ID = 'switch/Usage statistics';
 const USAGE_SWITCH_URL = '/switch/Usage%20statistics';
+const CONFIRMATION_URL = '/openchill-usage-confirmation';
 const NATIVE_URL = 'https://oi.esphome.io/v3/www.js';
 const THEME_KEY = 'openchill-theme';
 
@@ -37,6 +38,7 @@ root.innerHTML = `
       </nav>
       <span id="connection" class="connection" role="status" aria-live="polite">Verbinden met controller…</span>
     </div>
+    <p id="confirmation-load-error" class="error" role="alert" hidden>De bevestigingsstatus kon niet worden gelezen. Opnieuw proberen…</p>
     <div id="overview-panel" role="tabpanel" aria-labelledby="overview-tab">
     <section id="dashboard" aria-labelledby="pairing-title">
       <article class="card">
@@ -74,7 +76,7 @@ root.innerHTML = `
         <p id="usage-error" class="error" role="alert" hidden></p>
         <div class="sharing-details">
           <h3>Welke gegevens worden gedeeld?</h3>
-          <p class="sharing-notice">Delen staat standaard uit. Er gaat pas iets naar OpenQuatt als je de schakelaar aanzet, en uitzetten stopt het weer.</p>
+          <p class="sharing-notice">Delen staat standaard aan. Er worden pas gegevens verzonden nadat je je keuze hebt bevestigd. Uitzetten stopt het delen.</p>
           <div class="sharing-columns">
             <div>
               <h4>▥ &nbsp;Gegevens</h4>
@@ -87,7 +89,7 @@ root.innerHTML = `
             </div>
             <div class="sharing-aside">
               <h4>◷ &nbsp;Hoe vaak?</h4>
-              <p>Staat delen aan, dan volgt ongeveer anderhalve minuut na het verbinden een bericht en daarna ongeveer elk uur.</p>
+              <p>Staat delen aan, dan volgt ongeveer anderhalve minuut na het verbinden een bericht en daarna ongeveer elk uur. Na bevestigen of opnieuw aanzetten kan het eerste bericht direct volgen.</p>
               <div class="sharing-why"><h4>ⓘ &nbsp;Waarom?</h4><p>Technische informatie kan helpen om problemen op te sporen en OpenChill te verbeteren.</p></div>
             </div>
           </div>
@@ -124,6 +126,20 @@ root.innerHTML = `
         <div><strong>Eerste synchronisatie</strong><span>De gegevens op dit scherm worden klaargezet.</span></div>
       </div>
     </div>
+  </div>
+  <div id="usage-confirmation" class="loading-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-description" tabindex="-1" hidden>
+    <div class="loading-dialog">
+      <p class="loading-kicker">Privacy</p>
+      <h1 id="confirmation-title">Technische statistieken delen</h1>
+      <p id="confirmation-description">Delen staat standaard aan, maar er wordt nog niets verzonden. OpenChill verstuurt ongeveer elk uur een bericht met statistieken over de werking. Deze informatie helpt OpenChill te verbeteren. Je kunt je keuze later wijzigen bij Instellingen.</p>
+      <p id="confirmation-status" aria-live="polite"></p>
+      <p id="confirmation-read-error" class="error" role="alert" hidden>De bevestigingsstatus kon niet worden gelezen. Opnieuw proberen…</p>
+      <p id="confirmation-error" class="error" role="alert" hidden></p>
+      <div class="confirmation-actions">
+        <button id="confirmation-on" type="button">Aan laten staan</button>
+        <button id="confirmation-off" type="button">Uitzetten</button>
+      </div>
+    </div>
   </div>`;
 document.body.append(root);
 
@@ -143,6 +159,13 @@ const tabButtons = [...tabs.querySelectorAll('[role="tab"]')];
 const usageSwitch = root.querySelector('#usage-switch');
 const usageStatus = root.querySelector('#usage-status');
 const usageError = root.querySelector('#usage-error');
+const confirmationDialog = root.querySelector('#usage-confirmation');
+const confirmationOn = root.querySelector('#confirmation-on');
+const confirmationOff = root.querySelector('#confirmation-off');
+const confirmationStatus = root.querySelector('#confirmation-status');
+const confirmationError = root.querySelector('#confirmation-error');
+const confirmationReadError = root.querySelector('#confirmation-read-error');
+const confirmationLoadError = root.querySelector('#confirmation-load-error');
 let source = null;
 let watchdog;
 let retryTimer;
@@ -158,6 +181,152 @@ let initialLoadingDone = false;
 let initialPairingReceived = false;
 let initialUsageReceived = false;
 let initialLoadingTimer;
+let confirmationValue = null;
+let confirmationPending = null;
+let confirmationTimer;
+let confirmationPollTimer;
+let confirmationRevision = 0;
+let confirmationPollController;
+let confirmationInterrupted = false;
+
+function renderConfirmation() {
+  const visible = initialLoadingDone && confirmationValue === false && usageValue !== null;
+  const unavailable = usageValue === null || confirmationPending !== null;
+  if (!confirmationDialog.hidden && unavailable &&
+      (document.activeElement === confirmationOn || document.activeElement === confirmationOff))
+    confirmationDialog.focus();
+  confirmationOn.textContent = usageValue === false ? 'Inschakelen' : 'Aan laten staan';
+  confirmationOff.textContent = usageValue === false ? 'Uit laten staan' : 'Uitzetten';
+  confirmationOn.disabled = unavailable;
+  confirmationOff.disabled = unavailable;
+  if (visible && confirmationDialog.hidden) {
+    confirmationDialog.hidden = false;
+    appContent.setAttribute('inert', '');
+    appContent.setAttribute('aria-busy', 'true');
+    confirmationOn.focus();
+  } else if (confirmationValue === true && !confirmationDialog.hidden) {
+    confirmationDialog.hidden = true;
+    appContent.removeAttribute('inert');
+    appContent.removeAttribute('aria-busy');
+    root.querySelector('#overview-tab').focus();
+  }
+  confirmationStatus.textContent = confirmationPending
+    ? confirmationPending.uncertain ? 'De reactie is onduidelijk. De controllerstatus wordt gecontroleerd…' : 'Je keuze wordt opgeslagen…'
+    : confirmationInterrupted ? 'Verbinding verbroken. De controllerstatus wordt opnieuw gecontroleerd…'
+    : usageValue === null ? 'Wachten op verbinding met de controller…'
+      : `Technische statistieken staan nu ${usageValue ? 'aan' : 'uit'}.`;
+}
+
+function resetConfirmation() {
+  confirmationRevision++;
+  clearTimeout(confirmationPollTimer);
+  if (confirmationPollController) confirmationPollController.abort();
+  clearTimeout(confirmationTimer);
+  if (confirmationPending) confirmationInterrupted = true;
+  confirmationPending = null;
+  confirmationValue = null;
+  renderConfirmation();
+}
+
+async function pollConfirmation(revision) {
+  const controller = new AbortController();
+  confirmationPollController = controller;
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(CONFIRMATION_URL, { cache: 'no-store', signal: controller.signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    if (typeof data.confirmed !== 'boolean') throw new Error('Ongeldige bevestigingsstatus');
+    if (revision !== confirmationRevision) return;
+    confirmationLoadError.hidden = true;
+    confirmationReadError.hidden = true;
+    confirmationValue = data.confirmed;
+    if (confirmationValue) {
+      clearTimeout(confirmationTimer);
+      confirmationPending = null;
+      confirmationError.hidden = true;
+    } else if (confirmationInterrupted) {
+      confirmationError.textContent = 'Je keuze is nog niet bevestigd. Controleer de stand en probeer opnieuw.';
+      confirmationError.hidden = false;
+    }
+    confirmationInterrupted = false;
+    renderConfirmation();
+  } catch (error) {
+    if (revision !== confirmationRevision) return;
+    console.error('Bevestigingsstatus kon niet worden gelezen:', error);
+    confirmationLoadError.hidden = false;
+    confirmationReadError.hidden = false;
+  } finally {
+    clearTimeout(timeout);
+    if (confirmationPollController === controller) confirmationPollController = null;
+  }
+  if (revision === confirmationRevision && confirmationValue !== true)
+    confirmationPollTimer = setTimeout(() => pollConfirmation(revision), 2000);
+}
+
+async function submitConfirmation(pending) {
+  if (confirmationPending !== pending || pending.confirming) return;
+  pending.confirming = true;
+  try {
+    const response = await fetch(CONFIRMATION_URL, { method: 'POST' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  } catch (error) {
+    if (confirmationPending !== pending) return;
+    console.error('Bevestigingsaanvraag niet bevestigd; opgeslagen status wordt gecontroleerd:', error);
+    pending.uncertain = true;
+    renderConfirmation();
+  }
+}
+
+async function chooseUsage(target) {
+  if (usageValue === null || confirmationPending) return;
+  const pending = { target, confirming: false };
+  confirmationPending = pending;
+  confirmationError.hidden = true;
+  renderConfirmation();
+  confirmationTimer = setTimeout(() => {
+    if (confirmationPending !== pending) return;
+    confirmationError.textContent = 'Je keuze is nog niet bevestigd. Controleer de verbinding en probeer opnieuw.';
+    confirmationError.hidden = false;
+    confirmationPending = null;
+    renderConfirmation();
+    connect();
+  }, 10000);
+  if (usageValue === target) {
+    await submitConfirmation(pending);
+    return;
+  }
+  try {
+    const response = await fetch(`${USAGE_SWITCH_URL}/${target ? 'turn_on' : 'turn_off'}`, { method: 'POST' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  } catch (error) {
+    if (confirmationPending !== pending) return;
+    console.error('Schakelaanvraag niet bevestigd; controllerstatus wordt gecontroleerd:', error);
+    pending.uncertain = true;
+    renderConfirmation();
+  }
+}
+
+confirmationOn.addEventListener('click', () => chooseUsage(true));
+confirmationOff.addEventListener('click', () => chooseUsage(false));
+confirmationDialog.addEventListener('keydown', (event) => {
+  if (event.key !== 'Tab') return;
+  const buttons = [confirmationOn, confirmationOff].filter((button) => !button.disabled);
+  if (!buttons.length) {
+    event.preventDefault();
+    return;
+  }
+  if (document.activeElement === confirmationDialog) {
+    event.preventDefault();
+    buttons[event.shiftKey ? buttons.length - 1 : 0].focus();
+  } else if (event.shiftKey && document.activeElement === buttons[0]) {
+    event.preventDefault();
+    buttons[buttons.length - 1].focus();
+  } else if (!event.shiftKey && document.activeElement === buttons[buttons.length - 1]) {
+    event.preventDefault();
+    buttons[0].focus();
+  }
+});
 
 function finishInitialLoading() {
   if (initialLoadingDone) return;
@@ -168,6 +337,7 @@ function finishInitialLoading() {
   const restoreFocus = initialLoading.contains(document.activeElement);
   initialLoading.hidden = true;
   if (restoreFocus) root.querySelector('#overview-tab').focus();
+  renderConfirmation();
 }
 
 function resetInitialValues() {
@@ -213,6 +383,7 @@ function resetUsage() {
   usagePending = null;
   usageValue = null;
   renderUsage();
+  renderConfirmation();
 }
 
 function setUsageValue(value) {
@@ -224,6 +395,9 @@ function setUsageValue(value) {
     usageRevision++;
   }
   renderUsage();
+  renderConfirmation();
+  if (confirmationPending && confirmationPending.target === value)
+    submitConfirmation(confirmationPending);
 }
 
 usageSwitch.addEventListener('click', async () => {
@@ -326,6 +500,7 @@ function stopEvents() {
   resetInitialValues();
   setPairingCode(null);
   resetUsage();
+  resetConfirmation();
 }
 
 function connect() {
@@ -349,6 +524,8 @@ function connect() {
       resetInitialValues();
       setPairingCode(null);
       resetUsage();
+      resetConfirmation();
+      pollConfirmation(confirmationRevision);
       status('Verbonden', true);
       alive();
     });
@@ -379,6 +556,7 @@ function connect() {
       resetInitialValues();
       setPairingCode(null);
       resetUsage();
+      resetConfirmation();
       status('Verbinding verbroken. Opnieuw verbinden…');
     });
   } catch (error) {

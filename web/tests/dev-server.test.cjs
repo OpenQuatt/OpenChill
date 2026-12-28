@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { createServer, startServer } = require('../dev-server.cjs');
 
-test('ontwikkelserver levert assets en simuleert alleen de statistiekenschakelaar', async (t) => {
+test('ontwikkelserver simuleert statistiekenschakelaar en eenmalige bevestiging', async (t) => {
   const server = createServer({ interval: 20 });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
@@ -37,15 +37,18 @@ test('ontwikkelserver levert assets en simuleert alleen de statistiekenschakelaa
   let event = await readEvent();
   let payload = JSON.parse(event.split('\n')[1].slice(6));
   assert.equal(payload.id, 'switch/Usage statistics');
+  assert.equal(payload.value, true);
+  assert.deepEqual(await (await fetch(`${base}/openchill-usage-confirmation`)).json(), { confirmed: false });
+  assert.equal((await fetch(`${base}/openchill-usage-confirmation`, { method: 'POST' })).status, 200);
+  assert.deepEqual(await (await fetch(`${base}/openchill-usage-confirmation`)).json(), { confirmed: true });
+  assert.equal((await fetch(`${base}/switch/Usage%20statistics/turn_off`, { method: 'POST' })).status, 200);
+  event = await readEvent();
+  payload = JSON.parse(event.split('\n')[1].slice(6));
   assert.equal(payload.value, false);
   assert.equal((await fetch(`${base}/switch/Usage%20statistics/turn_on`, { method: 'POST' })).status, 200);
   event = await readEvent();
   payload = JSON.parse(event.split('\n')[1].slice(6));
   assert.equal(payload.value, true);
-  assert.equal((await fetch(`${base}/switch/Usage%20statistics/turn_off`, { method: 'POST' })).status, 200);
-  event = await readEvent();
-  payload = JSON.parse(event.split('\n')[1].slice(6));
-  assert.equal(payload.value, false);
 });
 
 test('een nieuwe ontwikkelserver vervangt de vorige, ook met een open eventstream', async (t) => {

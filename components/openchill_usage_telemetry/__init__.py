@@ -1,6 +1,6 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import psram, sensor, socket, switch, time
+from esphome.components import psram, sensor, socket, switch, time, web_server_base
 from esphome.components.esp32 import (
     add_idf_component,
     add_idf_sdkconfig_option,
@@ -8,7 +8,7 @@ from esphome.components.esp32 import (
     include_builtin_idf_component,
 )
 
-DEPENDENCIES = ["esp32", "network", "psram"]
+DEPENDENCIES = ["esp32", "network", "psram", "web_server"]
 
 CONF_BROKER = "broker"
 CONF_PORT = "port"
@@ -16,6 +16,7 @@ CONF_USERNAME = "username"
 CONF_PASSWORD = "password"
 CONF_INTERVAL = "interval"
 CONF_USAGE_SWITCH = "usage_switch"
+CONF_CONFIRMATION_SWITCH = "confirmation_switch"
 CONF_CLOCK = "clock"
 SENSORS = (
     "internal_temperature",
@@ -49,6 +50,10 @@ CONFIG_SCHEMA = cv.All(
             cv.Required(CONF_PASSWORD): cv.sensitive(cv.string_strict),
             cv.Optional(CONF_INTERVAL, default="1h"): cv.positive_time_period_milliseconds,
             cv.Required(CONF_USAGE_SWITCH): cv.use_id(switch.Switch),
+            cv.Required(CONF_CONFIRMATION_SWITCH): cv.use_id(switch.Switch),
+            cv.GenerateID(web_server_base.CONF_WEB_SERVER_BASE_ID): cv.use_id(
+                web_server_base.WebServerBase
+            ),
             cv.Required(CONF_CLOCK): cv.use_id(time.RealTimeClock),
             **{cv.Required(name): cv.use_id(sensor.Sensor) for name in SENSORS},
         }
@@ -71,5 +76,6 @@ async def to_code(config):
     for key in (CONF_BROKER, CONF_PORT, CONF_USERNAME, CONF_PASSWORD):
         cg.add(getattr(var, f"set_{key}")(config[key]))
     cg.add(var.set_interval(config[CONF_INTERVAL].total_milliseconds))
-    for key in (CONF_USAGE_SWITCH, CONF_CLOCK, *SENSORS):
+    cg.add(var.set_web_server_base(await cg.get_variable(config[web_server_base.CONF_WEB_SERVER_BASE_ID])))
+    for key in (CONF_USAGE_SWITCH, CONF_CONFIRMATION_SWITCH, CONF_CLOCK, *SENSORS):
         cg.add(getattr(var, f"set_{key}")(await cg.get_variable(config[key])))

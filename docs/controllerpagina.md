@@ -4,6 +4,8 @@ Elke controller heeft een eigen webpagina, op `http://chill-controller-a1b2c3.lo
 
 De pagina opent op **Overzicht**. Via **Instellingen** kun je de schakelaar voor technische statistieken instellen. Deze staat standaard uit en bewaart je keuze. De controller verstuurt pas statistieken als je de schakelaar aanzet.
 
+Bij het openen wacht de pagina kort op de koppelcode en de stand van de statistiekenschakelaar. Duurt dit langer dan 15 seconden, dan verschijnt de pagina alsnog en staan ontbrekende waarden op **Onbekend** totdat ze ontvangen zijn.
+
 Zet je delen aan, dan bevat het bericht een willekeurig installatie-ID, een bericht-ID, firmwareversie, tijdstip, uptime, hardwarerevisie met batch en serienummer, geheugengebruik, maximale firmwarelooptijd, chiptemperatuur, wifi-signaalsterkte en herstartreden. Ontbrekende sensorwaarden en een nog niet gesynchroniseerde klok worden `null`. Het installatie-ID blijft behouden bij een update of als je delen uitzet. Na verbinding volgt na ongeveer anderhalve minuut een bericht en daarna standaard ongeveer elk uur; bij een eigen build kan het interval afwijken. Uitzetten stopt nieuwe verzendingen; al ontvangen berichten worden niet automatisch verwijderd. De server ziet bij de verbinding technisch het bron-IP-adres.
 
 De overige bediening en diagnose zijn bereikbaar via **Open standaardinterface** op het overzicht.

@@ -51,6 +51,88 @@ function decodeQr(svg) {
   return jsQR(pixels, width, width)?.data;
 }
 
+test('eerste laadpopup wacht op beide geldige waarden en accepteert een lege code en false', () => {
+  const { dom, document, streams, timers } = setup({ fakeTimers: true });
+  const popup = document.querySelector('#initial-loading');
+  const content = document.querySelector('#app-content');
+  const stream = streams[0];
+  assert.equal(popup.hidden, false);
+  assert.equal(document.activeElement, popup);
+  assert.equal(content.hasAttribute('inert'), true);
+  assert.equal(content.getAttribute('aria-busy'), 'true');
+  stream.emit('open');
+  stream.emit('state', JSON.stringify({ id: 'switch/Usage statistics', value: false }));
+  stream.emit('state', JSON.stringify({ id: 'text_sensor/Koppelcode (OpenQuatt)', value: null }));
+  assert.equal(popup.hidden, false);
+  stream.emit('state', JSON.stringify({ id: 'text_sensor/Koppelcode (OpenQuatt)', value: '' }));
+  assert.equal(popup.hidden, true);
+  assert.equal(content.hasAttribute('inert'), false);
+  assert.equal(content.hasAttribute('aria-busy'), false);
+  assert.equal(document.activeElement, document.querySelector('#overview-tab'));
+  assert.equal(document.querySelector('#pairing-code').textContent, 'Onbekend');
+  assert.equal(document.querySelector('#usage-status').textContent, 'Uit');
+  assert.equal([...timers.values()].some((timer) => timer.delay === 15000), false);
+  stream.emit('error');
+  stream.emit('open');
+  assert.equal(popup.hidden, true);
+  dom.window.close();
+});
+
+test('eerste laadpopup telt alleen waarden van de huidige verbinding', () => {
+  const { dom, document, streams } = setup({ fakeTimers: true });
+  const stream = streams[0];
+  const popup = document.querySelector('#initial-loading');
+  stream.emit('open');
+  stream.emit('state', JSON.stringify({ id: 'text_sensor/Koppelcode (OpenQuatt)', value: '1234' }));
+  stream.emit('error');
+  stream.emit('open');
+  stream.emit('state', JSON.stringify({ id: 'switch/Usage statistics', value: false }));
+  assert.equal(popup.hidden, false);
+  stream.emit('state', JSON.stringify({ id: 'text_sensor/Koppelcode (OpenQuatt)', value: '5678' }));
+  assert.equal(popup.hidden, true);
+  assert.equal(document.querySelector('#pairing-code').textContent, '5678');
+  dom.window.close();
+});
+
+test('eerste laadpopup sluit na 15 seconden ook zonder verbinding en late waarden blijven werken', () => {
+  const { dom, document, streams, timers } = setup({ fakeTimers: true });
+  const popup = document.querySelector('#initial-loading');
+  streams[0].emit('error');
+  const timeout = [...timers.values()].find((timer) => timer.delay === 15000);
+  assert.ok(timeout);
+  timeout.fn();
+  assert.equal(popup.hidden, true);
+  assert.equal(document.querySelector('#app-content').hasAttribute('inert'), false);
+  assert.match(document.querySelector('#connection').textContent, /Opnieuw verbinden/);
+  assert.equal(document.querySelector('#pairing-code').textContent, 'Onbekend');
+  assert.equal(document.querySelector('#usage-status').textContent, 'Onbekend');
+  streams[0].emit('open');
+  streams[0].emit('state', JSON.stringify({ id: 'text_sensor/Koppelcode (OpenQuatt)', value: '1234' }));
+  streams[0].emit('state', JSON.stringify({ id: 'switch/Usage statistics', value: true }));
+  assert.equal(popup.hidden, true);
+  assert.equal(document.querySelector('#pairing-code').textContent, '1234');
+  assert.equal(document.querySelector('#usage-status').textContent, 'Aan');
+  dom.window.close();
+});
+
+test('laadpopup verschijnt niet opnieuw na terugkeer uit de standaardinterface', () => {
+  const { dom, document, streams } = setup({ fakeTimers: true });
+  const stream = streams[0];
+  stream.emit('open');
+  stream.emit('state', JSON.stringify({ id: 'text_sensor/Koppelcode (OpenQuatt)', value: '1234' }));
+  stream.emit('state', JSON.stringify({ id: 'switch/Usage statistics', value: true }));
+  const button = document.querySelector('#surface');
+  button.click();
+  button.click();
+  assert.equal(stream.closed, true);
+  assert.equal(streams.length, 2);
+  assert.equal(document.querySelector('#initial-loading').hidden, true);
+  assert.equal(document.querySelector('#app-content').hasAttribute('inert'), false);
+  stream.emit('state', JSON.stringify({ id: 'text_sensor/Koppelcode (OpenQuatt)', value: 'verouderd' }));
+  assert.equal(document.querySelector('#pairing-code').textContent, 'Onbekend');
+  dom.window.close();
+});
+
 test('QR-code bevat de exacte koppelcode en volgt wijzigingen en verbindingsstatus', () => {
   const { dom, document, streams } = setup();
   const stream = streams[0];

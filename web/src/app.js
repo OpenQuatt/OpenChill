@@ -21,6 +21,7 @@ if (originalNative) originalNative.remove();
 const root = document.createElement('div');
 root.id = 'openchill';
 root.innerHTML = `
+  <div id="app-content" inert aria-busy="true">
   <header class="topbar">
     <div class="brand">
       <strong>Open<span>Chill</span></strong>
@@ -111,9 +112,23 @@ root.innerHTML = `
         </div>
       </div>
     </section>
-  </main>`;
+  </main>
+  </div>
+  <div id="initial-loading" class="loading-backdrop" role="status" aria-live="polite" tabindex="-1">
+    <div class="loading-dialog">
+      <p class="loading-kicker">OpenChill</p>
+      <h1>OpenChill laden</h1>
+      <p>We wachten tot de gegevens zijn geladen, zodat de interface niet half gevuld verschijnt. Dit kan enkele seconden duren.</p>
+      <div class="loading-status">
+        <span class="loading-spinner" aria-hidden="true"></span>
+        <div><strong>Eerste synchronisatie</strong><span>De gegevens op dit scherm worden klaargezet.</span></div>
+      </div>
+    </div>
+  </div>`;
 document.body.append(root);
 
+const appContent = root.querySelector('#app-content');
+const initialLoading = root.querySelector('#initial-loading');
 const themeButton = root.querySelector('#theme');
 const surfaceButton = root.querySelector('#surface');
 const connection = root.querySelector('#connection');
@@ -139,6 +154,30 @@ let usageValue = null;
 let usagePending = null;
 let usageTimer;
 let usageRevision = 0;
+let initialLoadingDone = false;
+let initialPairingReceived = false;
+let initialUsageReceived = false;
+let initialLoadingTimer;
+
+function finishInitialLoading() {
+  if (initialLoadingDone) return;
+  initialLoadingDone = true;
+  clearTimeout(initialLoadingTimer);
+  appContent.removeAttribute('inert');
+  appContent.removeAttribute('aria-busy');
+  const restoreFocus = initialLoading.contains(document.activeElement);
+  initialLoading.hidden = true;
+  if (restoreFocus) root.querySelector('#overview-tab').focus();
+}
+
+function resetInitialValues() {
+  if (initialLoadingDone) return;
+  initialPairingReceived = false;
+  initialUsageReceived = false;
+}
+
+initialLoading.focus();
+initialLoadingTimer = setTimeout(finishInitialLoading, 15000);
 
 function selectTab(tab) {
   for (const button of tabButtons) {
@@ -284,6 +323,7 @@ function stopEvents() {
   clearTimeout(retryTimer);
   if (source) source.close();
   source = null;
+  resetInitialValues();
   setPairingCode(null);
   resetUsage();
 }
@@ -306,6 +346,7 @@ function connect() {
     };
     current.addEventListener('open', () => {
       if (source !== current) return;
+      resetInitialValues();
       setPairingCode(null);
       resetUsage();
       status('Verbonden', true);
@@ -322,12 +363,20 @@ function connect() {
         console.warn('Ongeldige status van ESPHome ontvangen:', error);
         return;
       }
-      if (payload?.id === SENSOR_ID) setPairingCode(payload.value);
-      if (payload?.id === USAGE_SWITCH_ID) setUsageValue(payload.value);
+      if (payload?.id === SENSOR_ID) {
+        setPairingCode(payload.value);
+        if (typeof payload.value === 'string') initialPairingReceived = true;
+      }
+      if (payload?.id === USAGE_SWITCH_ID) {
+        setUsageValue(payload.value);
+        if (typeof payload.value === 'boolean') initialUsageReceived = true;
+      }
+      if (initialPairingReceived && initialUsageReceived) finishInitialLoading();
     });
     current.addEventListener('error', () => {
       if (source !== current) return;
       clearTimeout(watchdog);
+      resetInitialValues();
       setPairingCode(null);
       resetUsage();
       status('Verbinding verbroken. Opnieuw verbinden…');

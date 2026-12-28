@@ -18,14 +18,15 @@
 #
 # Hardware: elke ESP32 + een RS485-transceiver (bv. MAX3485, 3V3) op de UART-pinnen;
 # te voeden uit de 12V van de Chill-bus (COM_L1) via een 12V->3V3 buck.
-# Testen kan nu al op een OpenQuatt-HCQ via poort MODBUS1 (default-pinnen hieronder).
+# De pinnen hieronder zijn die van de OpenChill-printplaat.
 #
 # Protocol: Modbus RTU, 115200 8E1, slave-ID 2, zoals gemeten op een eigen Chill.
 # Registermap + hoe het is afgeleid: zie docs/chill-modbus-protocol.md.
 
 substitutions:
   name: chill-controller
-  # RS485-pinnen (default = HCQ MODBUS1, zodat je nu al kunt testen; pas aan voor je eigen board)
+  # Pinnen van de OpenChill-printplaat; pas ze aan voor je eigen board. Tot en met v0.4.8 stonden
+  # hier de RS485-pinnen van HCQ MODBUS1: TX GPIO40, RX GPIO42, DE GPIO41.
   rs485_tx_pin: "GPIO11"
   rs485_rx_pin: "GPIO13"
   rs485_mode_pin: "GPIO12"
@@ -46,8 +47,9 @@ substitutions:
   # wat marge. 100 % is wat het board na opstart gebruikt.
   pump_speed_percent: "10"
   # Firmware-updates: het manifest van de laatste release op GitHub (zoals bij OpenQuatt).
-  # De controller kijkt elke 6 uur; installeren doe je op de controllerpagina.
-  update_manifest_url: "https://github.com/OpenQuatt/OpenChill/releases/latest/download/openchill.manifest.json"
+  # De controller kijkt elke 6 uur; installeren doe je op de controllerpagina. Dit manifest is er
+  # voor de printplaat; openchill.manifest.json houdt oudere borden (andere pinnen) op v0.4.8.
+  update_manifest_url: "https://github.com/OpenQuatt/OpenChill/releases/latest/download/openchill-printplaat.manifest.json"
 
 packages:
   - !include packages/light.yaml

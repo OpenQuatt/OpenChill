@@ -15,9 +15,12 @@ Elke ESP32 werkt, met een 3V3 RS485-transceiver (bijvoorbeeld een MAX3485) op de
 
 Een eigen build voor een andere chip werk je zelf bij, bijvoorbeeld met `esphome run chill-controller.yaml --device chill-controller-a1b2c3.local`. Of wijs `update_manifest_url` naar je eigen manifest.
 
+> [!IMPORTANT]
+> De releases vanaf v0.5.0 zijn voor de OpenChill-printplaat. Die gebruikt andere pinnen dan de releases tot en met v0.4.8. Een controller op een ander board blijft daarom op v0.4.8 en krijgt geen update aangeboden. Wil je daar nieuwere firmware op, bouw die dan zelf met de RS485-pinnen van je board: `rs485_tx_pin`, `rs485_rx_pin` en `rs485_mode_pin`.
+
 ### Gebruiksstatistieken
 
-De telemetriecomponent staat in `packages/telemetry.yaml` en vereist een ingevulde gebruikersnaam en een wachtwoord. De schakelaar voor het delen van statistieken staat standaard aan. De brokergegevens worden in de firmware ingebouwd en zijn daaruit te achterhalen; gebruik daarom geen persoonlijke credentials.
+De telemetriecomponent staat in `packages/telemetry.yaml` en vereist een ingevulde gebruikersnaam en een wachtwoord. De schakelaar voor het delen van statistieken staat standaard uit. De brokergegevens worden in de firmware ingebouwd en zijn daaruit te achterhalen; gebruik daarom geen persoonlijke credentials.
 
 Als de schakelaar **Technische statistieken delen** aanstaat, publiceert de controller via MQTT met TLS en certificaatcontrole op `openchill/devices/<installatie-id>/telemetry`. Voor ontvangst moeten de brokerrechten en loggingserver apart voor dit topic zijn ingericht. Zie [De webpagina van de controller](controllerpagina.md) voor de inhoud en de schakelaar.
 

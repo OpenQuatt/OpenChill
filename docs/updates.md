@@ -24,4 +24,4 @@ Start de controller niet meer goed na een update, installeer de firmware dan opn
 
 ## Eigen builds
 
-Updates vanaf GitHub werken met de kant-en-klare releases (ESP32-S3). Een eigen build voor een andere chip werk je zelf bij. Zie [Zelf bouwen](zelf-bouwen.md).
+Updates vanaf GitHub zijn er voor de OpenChill-printplaat. Een controller op een ander board blijft op v0.4.8. Een eigen build voor een andere chip werk je zelf bij. Zie [Zelf bouwen](zelf-bouwen.md).

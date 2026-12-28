@@ -1,6 +1,6 @@
 # Release maken
 
-Een release is een tag `vX.Y.Z` op `main`. De workflow [`release.yml`](../.github/workflows/release.yml) bouwt dan de controller en de mock, publiceert de release met de notes uit `docs/releases/vX.Y.Z.md`, en zet `factory.bin`, `ota.bin` en `openchill.manifest.json` erbij. Controllers zien de update binnen 6 uur.
+Een release is een tag `vX.Y.Z` op `main`. De workflow [`release.yml`](../.github/workflows/release.yml) bouwt dan de controller en de mock, publiceert de release met de notes uit `docs/releases/vX.Y.Z.md`, en zet `factory.bin`, `ota.bin` en de updatemanifesten erbij. Controllers op de printplaat lezen `openchill-printplaat.manifest.json` en zien de update binnen 6 uur. `openchill.manifest.json` blijft dat van v0.4.8, want oudere controllers zitten op een ander board met andere pinnen.
 
 ## Stappen
 
@@ -11,8 +11,8 @@ Een release is een tag `vX.Y.Z` op `main`. De workflow [`release.yml`](../.githu
 5. **Tag:** `git tag -a vX.Y.Z -m "OpenChill X.Y.Z"` en `git push origin vX.Y.Z`.
 6. **Controleren:**
    - de workflow **Release** is geslaagd;
-   - de release heeft vier `.bin`-bestanden (controller en mock, elk factory en OTA) en `openchill.manifest.json`;
-   - `https://github.com/OpenQuatt/OpenChill/releases/latest/download/openchill.manifest.json` noemt de nieuwe versie;
+   - de release heeft vier `.bin`-bestanden (controller en mock, elk factory en OTA), `openchill-printplaat.manifest.json` en `openchill.manifest.json`;
+   - `https://github.com/OpenQuatt/OpenChill/releases/latest/download/openchill-printplaat.manifest.json` noemt de nieuwe versie, en `openchill.manifest.json` op dezelfde plek nog 0.4.8;
    - de tekst van de release is die uit `docs/releases/vX.Y.Z.md`.
 
 Notes later aanpassen: wijzig het bestand, commit het, en zet het op GitHub met `gh release edit vX.Y.Z --notes-file docs/releases/vX.Y.Z.md`.

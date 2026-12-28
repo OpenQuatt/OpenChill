@@ -73,7 +73,7 @@ root.innerHTML = `
         <p id="usage-error" class="error" role="alert" hidden></p>
         <div class="sharing-details">
           <h3>Welke gegevens worden gedeeld?</h3>
-          <p class="sharing-notice">De standaardrelease verzendt voorlopig geen statistieken. Bij een eigen build kan de verbinding worden ingesteld; dan bepaalt deze schakelaar of gegevens worden verstuurd.</p>
+          <p class="sharing-notice">Delen staat standaard uit. Er gaat pas iets naar OpenQuatt als je de schakelaar aanzet, en uitzetten stopt het weer.</p>
           <div class="sharing-columns">
             <div>
               <h4>▥ &nbsp;Gegevens</h4>
@@ -86,7 +86,7 @@ root.innerHTML = `
             </div>
             <div class="sharing-aside">
               <h4>◷ &nbsp;Hoe vaak?</h4>
-              <p>Bij een ingestelde verbinding volgt na verbinding ongeveer anderhalve minuut later een bericht en daarna standaard ongeveer elk uur. Een eigen build kan een ander interval gebruiken.</p>
+              <p>Staat delen aan, dan volgt ongeveer anderhalve minuut na het verbinden een bericht en daarna ongeveer elk uur.</p>
               <div class="sharing-why"><h4>ⓘ &nbsp;Waarom?</h4><p>Technische informatie kan helpen om problemen op te sporen en OpenChill te verbeteren.</p></div>
             </div>
           </div>

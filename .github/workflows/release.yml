@@ -75,14 +75,18 @@ jobs:
           cp "$MOCK/firmware.ota.bin"     "dist/chill-mock-${GITHUB_REF_NAME}.ota.bin"
 
       # Update manifest for the controllers (ESPHome http_request update). They read it from
-      # releases/latest/download/openchill.manifest.json, so it always names the newest build.
+      # releases/latest/download/openchill-printplaat.manifest.json, so it always names the newest
+      # build for the OpenChill board. Controllers up to v0.4.8 read openchill.manifest.json; their
+      # boards use other pins, so that file stays the one of v0.4.8 and offers them no update.
       - name: Write update manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           OTA="openchill-${GITHUB_REF_NAME}.ota.bin"
           MD5=$(md5sum "dist/${OTA}" | cut -d' ' -f1)
           BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
-          cat > dist/openchill.manifest.json <<EOF
+          cat > dist/openchill-printplaat.manifest.json <<EOF
           {
             "name": "OpenChill",
             "version": "${VERSION}",
@@ -99,7 +103,9 @@ jobs:
             ]
           }
           EOF
-          cat dist/openchill.manifest.json
+          cat dist/openchill-printplaat.manifest.json
+          gh release download v0.4.8 --repo "${GITHUB_REPOSITORY}" --pattern openchill.manifest.json --dir dist
+          grep -q '"version": "0.4.8"' dist/openchill.manifest.json
 
       - name: Publish release
         env:

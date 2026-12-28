@@ -11,6 +11,6 @@ The procedure and the release-notes guidelines live in [`docs/releasing.md`](../
 - Commit straight to `main` (no branches or PRs in this repo).
 - Pushing to `main`, pushing a tag and editing a published release are public: confirm the version and the notes with the user before each.
 - Write the notes in Dutch in `docs/releases/vX.Y.Z.md`, with the previous release's notes as the model for tone and layout. Commit them together with the version bump; CI fails without them.
-- Wait for the Release workflow with a background `gh run watch <id> --exit-status`, then check the assets, the manifest at `releases/latest/download/openchill.manifest.json` and the release text.
+- Wait for the Release workflow with a background `gh run watch <id> --exit-status`, then check the assets, the manifest at `releases/latest/download/openchill-printplaat.manifest.json` (`openchill.manifest.json` must still say 0.4.8) and the release text.
 - Keep material that does not come from our own measurements out of the notes and the repo.
 - Report to the user in Dutch.

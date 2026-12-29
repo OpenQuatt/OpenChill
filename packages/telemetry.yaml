@@ -27,6 +27,7 @@ switch:
     restore_mode: RESTORE_DEFAULT_OFF
 
 openchill_usage_telemetry:
+  id: usage_telemetry
   broker: mqtt.openquatt.nl
   port: 8883
   username: openchill

@@ -77,9 +77,20 @@ void UsageTelemetry::setup() {
   }
   id_preference_ = global_preferences->make_preference<std::array<uint8_t, 16>>(
       fnv1_hash("openchill_usage_telemetry_id"));
+  linked_id_preference_ = global_preferences->make_preference<std::array<uint8_t, 16>>(
+      fnv1_hash("openchill_linked_openquatt_id"));
+  if (linked_id_preference_.load(&linked_id_bytes_) &&
+      std::any_of(linked_id_bytes_.begin(), linked_id_bytes_.end(), [](uint8_t b) { return b != 0; })) {
+    if ((linked_id_bytes_[6] & 0xF0) != 0x40 || (linked_id_bytes_[8] & 0xC0) != 0x80) {
+      ESP_LOGE(TAG, "Stored linked OpenQuatt ID is invalid");
+      configuration_blocked_ = true;
+    } else {
+      linked_installation_id_ = uuid(linked_id_bytes_);
+    }
+  }
   confirmed_.store(confirmation_switch_->has_state() && confirmation_switch_->state);
-  enabled_.store(telemetry_permitted(usage_switch_->has_state(), usage_switch_->state,
-                                     confirmation_switch_->has_state(), confirmed_.load()));
+  enabled_.store(!configuration_blocked_ && telemetry_permitted(usage_switch_->has_state(), usage_switch_->state,
+                                                                confirmation_switch_->has_state(), confirmed_.load()));
   usage_switch_->add_on_state_callback([this](bool) { this->update_permission_(); });
   confirmation_switch_->add_on_state_callback([this](bool state) {
     if (!state) confirmed_.store(false);
@@ -118,10 +129,74 @@ void UsageTelemetry::handleRequest(AsyncWebServerRequest *request) {
 }
 
 void UsageTelemetry::update_permission_() {
-  const bool enabled = telemetry_permitted(usage_switch_->has_state(), usage_switch_->state,
+  const bool enabled = !configuration_blocked_ &&
+                       telemetry_permitted(usage_switch_->has_state(), usage_switch_->state,
                                            confirmation_switch_->has_state(),
                                            confirmation_switch_->state && confirmed_.load());
   if (enabled != enabled_.load()) this->set_enabled_(enabled);
+}
+
+uint8_t UsageTelemetry::link_usage_state() const {
+  if (configuration_blocked_ || !usage_switch_->has_state() || !confirmation_switch_->has_state()) return 0;
+  return static_cast<uint8_t>((confirmed_.load() ? 3 : 1) + (usage_switch_->state ? 1 : 0));
+}
+
+bool UsageTelemetry::apply_link_configuration(uint32_t session, uint32_t revision, uint8_t usage,
+                                              uint8_t id_action, const uint8_t *id) {
+  if (session == 0 || revision == 0 || usage > 2 || id_action > 2 || (id_action == 2 && id == nullptr))
+    return false;
+  if (session == link_configuration_session_ && revision == link_configuration_revision_) return true;
+  if (session == link_applied_session_ && revision == link_applied_revision_) {
+    if (session_) return false;
+    configuration_blocked_ = false;
+    this->update_permission_();
+    link_configuration_session_ = session;
+    link_configuration_revision_ = revision;
+    return true;
+  }
+  std::array<uint8_t, 16> next_id = linked_id_bytes_;
+  if (id_action == 1) next_id.fill(0);
+  if (id_action == 2) {
+    std::copy(id, id + next_id.size(), next_id.begin());
+    if ((next_id[6] & 0xF0) != 0x40 || (next_id[8] & 0xC0) != 0x80) {
+      ESP_LOGE(TAG, "Rejected invalid linked OpenQuatt ID");
+      return false;
+    }
+  }
+  const bool id_changed = next_id != linked_id_bytes_;
+  if (id_changed || usage != 0 || configuration_blocked_) {
+    configuration_blocked_ = true;
+    this->update_permission_();
+  }
+  if (id_changed) {
+    if (!linked_id_preference_.save(&next_id) || !global_preferences->sync()) {
+      ESP_LOGE(TAG, "Could not persist linked OpenQuatt ID");
+      return false;
+    }
+    linked_id_bytes_ = next_id;
+    linked_installation_id_ = id_action == 1 ? "" : uuid(next_id);
+  }
+  if (usage != 0 && (!confirmed_.load() || !usage_switch_->has_state() ||
+                     usage_switch_->state != (usage == 2))) {
+    confirmed_.store(false);
+    if (usage == 2) usage_switch_->turn_on();
+    else usage_switch_->turn_off();
+    confirmation_switch_->turn_on();
+    if (!global_preferences->sync()) {
+      ESP_LOGE(TAG, "Could not persist linked telemetry choice");
+      confirmation_switch_->turn_off();
+      return false;
+    }
+    confirmed_.store(true);
+  }
+  link_applied_session_ = session;
+  link_applied_revision_ = revision;
+  if (configuration_blocked_ && session_) return false;
+  configuration_blocked_ = false;
+  this->update_permission_();
+  link_configuration_session_ = session;
+  link_configuration_revision_ = revision;
+  return true;
 }
 
 void UsageTelemetry::set_enabled_(bool enabled) {
@@ -187,7 +262,7 @@ bool UsageTelemetry::build_payload_() {
       loop_time_ms_, sensor_value(internal_temperature_), sensor_value(wifi_signal_),
       sensor_value(hardware_major_), sensor_value(hardware_minor_), sensor_value(hardware_batch_),
       sensor_value(hardware_serial_), openquatt_connected_ != nullptr && openquatt_connected_->has_state(),
-      openquatt_connected_ != nullptr && openquatt_connected_->state};
+      openquatt_connected_ != nullptr && openquatt_connected_->state, linked_installation_id_};
   if (!build_telemetry_payload(snapshot, payload_)) {
     ESP_LOGE(TAG, "Could not build telemetry payload");
     return false;

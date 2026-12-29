@@ -30,6 +30,7 @@ struct TelemetrySnapshot {
   float hardware_serial;
   bool openquatt_connected_valid;
   bool openquatt_connected;
+  std::string openquatt_installation_id;
 };
 
 inline void append_string(std::string &output, const std::string &value) {
@@ -107,6 +108,11 @@ inline bool build_telemetry_payload(const TelemetrySnapshot &s, std::string &out
     result += "null";
   result += ",\"openquatt_connected\":";
   result += s.openquatt_connected_valid ? (s.openquatt_connected ? "true" : "false") : "null";
+  result += ",\"openquatt_installation_id\":";
+  if (s.openquatt_installation_id.empty())
+    result += "null";
+  else
+    append_string(result, s.openquatt_installation_id);
   result += '}';
   if (result.size() > 1024) return false;
   output = std::move(result);

@@ -23,7 +23,7 @@ static_assert(permission_cases(), "Telemetry requires a known, enabled switch an
 int main() {
   TelemetrySnapshot s{
       "installation", "message", "0.4.8", "software", true, 1797852849, 3704,
-      111347, 40060, 57344, 5019696, 131, 37.1f, -53, 1, 0, 2, 42, true, true,
+      111347, 40060, 57344, 5019696, 131, 37.1f, -53, 1, 0, 2, 42, true, true, "",
   };
   std::string payload;
   assert(build_telemetry_payload(s, payload));
@@ -32,11 +32,19 @@ int main() {
          "\"timestamp_s\":1797852849,\"uptime_s\":3704,\"heap_free_b\":111347,\"heap_min_free_b\":40060,"
          "\"heap_largest_block_b\":57344,\"psram_free_b\":5019696,\"loop_time_ms\":131,"
          "\"esp_internal_temp_c\":37.1,\"wifi_rssi_dbm\":-53.0,\"reset_reason\":\"software\","
-         "\"hardware_revision\":\"1.0 (batch 2)\",\"hardware_serial\":42,\"openquatt_connected\":true}");
+         "\"hardware_revision\":\"1.0 (batch 2)\",\"hardware_serial\":42,\"openquatt_connected\":true,"
+         "\"openquatt_installation_id\":null}");
+
+  s.openquatt_installation_id = "12345678-1234-4123-8123-123456789abc";
+  assert(build_telemetry_payload(s, payload));
+  assert(payload.find("\"openquatt_installation_id\":\"12345678-1234-4123-8123-123456789abc\"") !=
+         std::string::npos);
+  s.openquatt_installation_id.clear();
 
   s.openquatt_connected = false;
   assert(build_telemetry_payload(s, payload));
   assert(payload.find("\"openquatt_connected\":false") != std::string::npos);
+  assert(payload.find("\"openquatt_installation_id\":null") != std::string::npos);
   s.openquatt_connected_valid = false;
   s.openquatt_connected = true;
   assert(build_telemetry_payload(s, payload));

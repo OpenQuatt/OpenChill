@@ -10,7 +10,7 @@ Staat delen aan en is je keuze bevestigd, dan bevat het bericht een willekeurig 
 
 Ook bestaande controllers vragen na de update eenmalig om bevestiging. Tot die tijd versturen ze geen statistieken; hun eerdere instelling blijft behouden.
 
-De overige bediening en diagnose zijn bereikbaar via **Open standaardinterface** op het overzicht.
+De overige bediening en diagnose zijn bereikbaar via de knop met het ESPHome-logo rechts naast de themakeuze. De standaardinterface heeft internet nodig om te laden. Met dezelfde knop keer je terug naar OpenChill.
 
 ## Koppelen met OpenQuatt
 

@@ -28,7 +28,10 @@ root.innerHTML = `
       <strong>Open<span>Chill</span></strong>
       <p class="subtitle">Lokaal inzicht in je Chill-controller.</p>
     </div>
-    <button id="theme" type="button"></button>
+    <div class="topbar-actions">
+      <button id="theme" type="button"></button>
+      <button id="surface" type="button" aria-label="Open standaardinterface" title="Open standaardinterface" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11.999.311c-.384 0-.769.146-1.06.437l-9.878 9.88C.478 11.21 0 12.364 0 13.189v9c0 .825.675 1.5 1.5 1.5h5.899V8.755a.6.6 0 0 1 .6-.6h8a.6.6 0 0 1 .6.6v2.4a.6.6 0 0 1-.6.6h-5v1.2h5a.6.6 0 0 1 .6.6v2.4a.6.6 0 0 1-.6.6h-5v1.2h5a.6.6 0 0 1 .6.6v2.4a.6.6 0 0 1-.6.6h-5.6a.6.6 0 1 1 0-1.2h5v-1.2h-5a.6.6 0 0 1-.6-.6v-2.4a.6.6 0 0 1 .6-.6h5v-1.2h-5a.6.6 0 0 1-.6-.6v-2.4a.6.6 0 0 1 .6-.6h5v-1.2H8.6v14.334h13.9c.825 0 1.5-.675 1.5-1.5v-9c0-.825-.478-1.978-1.061-2.561l-9.88-9.88A1.5 1.5 0 0 0 12 .311"/></svg></button>
+    </div>
   </header>
   <main>
     <div class="heading">
@@ -50,10 +53,9 @@ root.innerHTML = `
         <svg id="pairing-qr" role="img" aria-label="QR-code met de koppelcode" hidden></svg>
       </article>
     </section>
-    <section class="fallback" aria-labelledby="fallback-title">
+    <section class="fallback" aria-labelledby="fallback-title" hidden>
       <h2 id="fallback-title">Standaard ESPHome-interface</h2>
       <p>De standaardinterface heeft internet nodig om te laden en bevat ook bediening en firmwarefuncties.</p>
-      <button id="surface" type="button">Open standaardinterface</button>
       <p id="fallback-error" class="error" role="alert" hidden></p>
       <div id="native"></div>
     </section>
@@ -108,7 +110,8 @@ root.innerHTML = `
   "wifi_rssi_dbm": -53,
   "reset_reason": "software",
   "hardware_revision": "1.0 (batch 2)",
-  "hardware_serial": 42
+  "hardware_serial": 42,
+  "openquatt_connected": true
 }</pre></details>
           <p class="sharing-footnote">Dit voorbeeld bevat fictieve gegevens en is geen daadwerkelijk verzonden bericht.</p>
         </div>
@@ -152,6 +155,7 @@ const code = root.querySelector('#pairing-code');
 const pairingQr = root.querySelector('#pairing-qr');
 const pairingQrError = root.querySelector('#pairing-qr-error');
 const dashboard = root.querySelector('#dashboard');
+const fallback = root.querySelector('.fallback');
 const nativeContainer = root.querySelector('#native');
 const fallbackError = root.querySelector('#fallback-error');
 const tabs = root.querySelector('#tabs');
@@ -599,17 +603,24 @@ surfaceButton.addEventListener('click', async () => {
     dashboard.hidden = false;
     tabs.hidden = false;
     connection.hidden = false;
-    surfaceButton.textContent = 'Open standaardinterface';
+    surfaceButton.setAttribute('aria-label', 'Open standaardinterface');
+    surfaceButton.title = 'Open standaardinterface';
+    surfaceButton.setAttribute('aria-pressed', 'false');
+    fallback.hidden = true;
     fallbackError.hidden = true;
     connect();
     return;
   }
   nativeOpen = true;
+  selectTab(tabButtons[0]);
   stopEvents();
   dashboard.hidden = true;
   tabs.hidden = true;
   connection.hidden = true;
-  surfaceButton.textContent = 'Terug naar OpenChill';
+  surfaceButton.setAttribute('aria-label', 'Terug naar OpenChill');
+  surfaceButton.title = 'Terug naar OpenChill';
+  surfaceButton.setAttribute('aria-pressed', 'true');
+  fallback.hidden = false;
   fallbackError.hidden = true;
   try {
     await loadNative();
@@ -622,7 +633,9 @@ surfaceButton.addEventListener('click', async () => {
     dashboard.hidden = false;
     tabs.hidden = false;
     connection.hidden = false;
-    surfaceButton.textContent = 'Probeer standaardinterface opnieuw';
+    surfaceButton.setAttribute('aria-label', 'Probeer standaardinterface opnieuw');
+    surfaceButton.title = 'Probeer standaardinterface opnieuw';
+    surfaceButton.setAttribute('aria-pressed', 'false');
     connect();
   }
 });

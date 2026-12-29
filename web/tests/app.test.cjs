@@ -223,18 +223,43 @@ test('een stille eventstream wordt gesloten en opnieuw geopend', () => {
 
 test('thema wordt bewaard en fout bij laden fallback is zichtbaar en opnieuw te proberen', async () => {
   const { dom, document, window, streams } = setup();
+  const surface = document.querySelector('#surface');
+  assert.equal(document.querySelector('#theme').nextElementSibling, surface);
+  assert.ok(surface.querySelector('svg path'));
+  assert.equal(surface.getAttribute('aria-label'), 'Open standaardinterface');
+  assert.equal(document.querySelector('.fallback').hidden, true);
   document.querySelector('#theme').click();
   assert.equal(document.documentElement.dataset.openchillTheme, 'dark');
   assert.equal(window.localStorage.getItem('openchill-theme'), 'dark');
   document.querySelector('#surface').click();
+  assert.equal(surface.getAttribute('aria-label'), 'Terug naar OpenChill');
+  assert.equal(surface.getAttribute('aria-pressed'), 'true');
   assert.equal(streams[0].closed, true);
   assert.match(document.querySelector('script[src^="https:"]').src, /oi\.esphome\.io/);
   document.querySelector('script[src^="https:"]').onerror();
   await new Promise((resolve) => setImmediate(resolve));
   assert.match(document.querySelector('#fallback-error').textContent, /internetverbinding/);
   assert.equal(document.querySelector('#fallback-error').hidden, false);
+  assert.equal(surface.getAttribute('aria-label'), 'Probeer standaardinterface opnieuw');
+  assert.equal(surface.getAttribute('aria-pressed'), 'false');
   assert.equal(document.querySelector('#tabs').hidden, false);
   assert.equal(streams.length, 2);
+  dom.window.close();
+});
+
+test('standaardinterface is ook vanuit instellingen te openen en te sluiten', () => {
+  const { dom, document } = setup();
+  const surface = document.querySelector('#surface');
+  document.querySelector('#settings-tab').click();
+  surface.click();
+  assert.equal(document.querySelector('#overview-panel').hidden, false);
+  assert.equal(document.querySelector('#settings-panel').hidden, true);
+  assert.equal(document.querySelector('.fallback').hidden, false);
+  surface.click();
+  assert.equal(document.querySelector('.fallback').hidden, true);
+  assert.equal(surface.getAttribute('aria-label'), 'Open standaardinterface');
+  assert.equal(surface.getAttribute('aria-pressed'), 'false');
+  assert.equal(document.querySelector('#dashboard').hidden, false);
   dom.window.close();
 });
 

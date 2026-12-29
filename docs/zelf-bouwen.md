@@ -20,9 +20,9 @@ Een eigen build voor een andere chip werk je zelf bij, bijvoorbeeld met `esphome
 
 ### Gebruiksstatistieken
 
-De telemetriecomponent staat in `packages/telemetry.yaml` en vereist een ingevulde gebruikersnaam en een wachtwoord. De schakelaar voor het delen van statistieken staat standaard uit. De brokergegevens worden in de firmware ingebouwd en zijn daaruit te achterhalen; gebruik daarom geen persoonlijke credentials.
+De telemetriecomponent staat in `packages/telemetry.yaml` en vereist een ingevulde gebruikersnaam en een wachtwoord. De schakelaar voor het delen van statistieken staat standaard aan, maar verzending is geblokkeerd totdat de gebruiker de keuze op de controllerpagina bevestigt. De brokergegevens worden in de firmware ingebouwd en zijn daaruit te achterhalen; gebruik daarom geen persoonlijke credentials.
 
-Als de schakelaar **Technische statistieken delen** aanstaat, publiceert de controller via MQTT met TLS en certificaatcontrole op `openchill/devices/<installatie-id>/telemetry`. Voor ontvangst moeten de brokerrechten en loggingserver apart voor dit topic zijn ingericht. Zie [De webpagina van de controller](controllerpagina.md) voor de inhoud en de schakelaar.
+Als de keuze is bevestigd en de schakelaar **Technische statistieken delen** aanstaat, publiceert de controller via MQTT met TLS en certificaatcontrole op `openchill/devices/<installatie-id>/telemetry`. Voor ontvangst moeten de brokerrechten en loggingserver apart voor dit topic zijn ingericht. Zie [De webpagina van de controller](controllerpagina.md) voor de inhoud en de schakelaar.
 
 Het interval is instelbaar met `usage_telemetry_interval` in `chill-controller.yaml`, bijvoorbeeld `"1h"` of `"30s"` voor een testbuild. Bij een mislukte verzending volgt een herpoging met hetzelfde bericht-ID, beginnend na vijf minuten en oplopend tot maximaal één uur. Bij het uitzetten wordt geen wachtrij bewaard.
 

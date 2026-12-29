@@ -1,57 +1,62 @@
 # eFuse reader
 
-## Why a custom component?
+This ESPHome component reads ESP32-S3 eFuse blocks using ESP-IDF. It only reads
+eFuses; it does not program them. Other ESP32 variants and the Arduino
+framework are not supported.
 
-The controller stores its hardware version, batch and serial number as
-project-specific bit fields in ESP32-S3 user eFuse data. These values are used
-to construct the hardware serial number exposed by the shared configuration.
+## Configuration
 
-Standard ESPHome components expose some device information, but not these
-custom bit fields as configurable sensors. For example,
-[Debug](https://esphome.io/components/debug/) reports device information
-including the eFuse MAC address, and
-[WiFi Info](https://esphome.io/components/text_sensor/wifi_info/) can expose
-the Wi-Fi MAC address. Neither reads the project's user-data fields.
+Select one block per reader instance. Multiple instances can read different
+blocks. Each instance needs at least one numeric field or hex field:
 
-The ESPHome toolchain can compile the custom component, and ESP-IDF provides
-the eFuse read API. The custom code connects that API to ESPHome sensors and
-extracts the configured fields.
+```yaml
+sensor:
+  - platform: efuse_reader
+    block: 3
+    fields:
+      - id: hardware_major
+        start_bit: 0
+        bit_length: 4
+    hex_fields:
+      - name: Complete user data block
+        start_bit: 0
+        bit_length: 256
+```
 
-## What it does
+`block` is required and ranges from 0 through 10. Offsets are relative to the
+start of that block. Blocks 0 and 1 have 192 readable bits (0–191); blocks 2
+through 10 have 256 (0–255). ESP-IDF exposes only six read registers for each
+of blocks 0 and 1.
 
-At setup, the component reads the first 32 bits of `ESP_EFUSE_USER_DATA` using
-`esp_efuse_read_field_blob`, extracts each configured bit field and publishes
-its value to an ESPHome sensor. If the read fails, it logs an error and marks
-the component as failed. It does not write or program eFuses.
+Numeric `fields` are ESPHome sensors of 1–24 bits. ESPHome sensor states are
+floating point, so all values within that limit are represented exactly.
+`hex_fields` are ESPHome text sensors of 1–256 bits; they can represent an
+entire readable block. Values are uppercase hexadecimal without a prefix, with
+leading zeroes to fill `ceil(bit_length / 4)` digits. The first configured bit
+is the least significant bit of the result, regardless of byte or register
+boundaries.
 
-The shared [base.yaml](../../base.yaml) configures:
+The shared [efuses.yaml](../../packages/efuses.yaml) selects block 3
+(`ESP_EFUSE_USER_DATA`). It reads the hardware version, batch and serial
+number, which are combined into the diagnostic text sensor `Hardware serial
+number`. Existing configurations must add an explicit `block`; numeric fields
+longer than 24 bits must use hex fields instead.
 
-| Sensor ID | Start bit | Length | Purpose |
-|---|---:|---:|---|
-| `hardware_major` | 0 | 4 | Hardware major version |
-| `hardware_minor` | 4 | 4 | Hardware minor version |
-| `hardware_batch` | 8 | 6 | Production batch |
-| `hardware_serial` | 14 | 10 | Serial number within the batch |
+## Safety and errors
 
-The shared configuration combines these values into the diagnostic text sensor
-`Hardware serial number`, formatted as `EP_HPC_V<major>_<minor>_B<batch>_<serial>`.
+Blocks can contain system or security data. Only configure fields that are
+safe to expose through ESPHome, Home Assistant and any other connected
+services. The component does not log raw blocks or field values, although
+other ESPHome components or logging may expose published sensor states.
+Hardware read protection is respected: protected data may read as zero, so a
+zero value does not prove that the block is empty.
 
-## Limitations
-
-- Only the first 32 bits of user data are read. Configured fields must fit
-  inside those bits; avoid a field length of 32 bits because the current mask
-  calculation shifts a 32-bit value by the field length. The schema does not
-  enforce these combined limits.
-- ESPHome sensor states are floating-point values, so large integer fields may
-  lose precision. The fields currently configured are small enough to be
-  represented exactly.
-- The raw 32-bit value is logged at debug level, and the extracted fields are
-  logged at info level. Do not use these fields for secrets.
-- The component does not validate whether the data was programmed. eFuses are
-  one-time programmable; this component only reads them.
+The component reads each selected block at startup. If ESP-IDF reports a read
+error, it logs the error and marks that reader as failed. It does not determine
+whether eFuse data has been programmed.
 
 ## Validation
 
-From the repository root, `.\scripts\check-light.ps1` builds the passive profile,
-which includes this component. A build does not verify the eFuse contents or
-read behavior on a physical device.
+CI checks configuration boundaries and bit extraction and compiles the
+controller firmware. A firmware build does not verify eFuse contents or read
+behavior on physical hardware.

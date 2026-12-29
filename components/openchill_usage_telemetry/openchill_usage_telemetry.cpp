@@ -77,12 +77,51 @@ void UsageTelemetry::setup() {
   }
   id_preference_ = global_preferences->make_preference<std::array<uint8_t, 16>>(
       fnv1_hash("openchill_usage_telemetry_id"));
-  enabled_.store(usage_switch_->has_state() && usage_switch_->state);
-  usage_switch_->add_on_state_callback([this](bool state) { this->set_enabled_(state); });
+  confirmed_.store(confirmation_switch_->has_state() && confirmation_switch_->state);
+  enabled_.store(telemetry_permitted(usage_switch_->has_state(), usage_switch_->state,
+                                     confirmation_switch_->has_state(), confirmed_.load()));
+  usage_switch_->add_on_state_callback([this](bool) { this->update_permission_(); });
+  confirmation_switch_->add_on_state_callback([this](bool state) {
+    if (!state) confirmed_.store(false);
+    this->update_permission_();
+  });
+  web_server_base_->add_handler(this);
   Component::set_interval(LOOP_TIME_INTERVAL, [this]() {
     loop_time_ms_ = static_cast<float>(max_loop_time_);
     max_loop_time_ = 0;
   });
+}
+
+bool UsageTelemetry::canHandle(AsyncWebServerRequest *request) const {
+  char url[AsyncWebServerRequest::URL_BUF_SIZE];
+  return request->url_to(url) == "/openchill-usage-confirmation" &&
+         (request->method() == HTTP_GET || request->method() == HTTP_POST);
+}
+
+void UsageTelemetry::handleRequest(AsyncWebServerRequest *request) {
+  if (request->method() == HTTP_GET) {
+    request->send(200, "application/json", confirmed_.load() ? "{\"confirmed\":true}" : "{\"confirmed\":false}");
+    return;
+  }
+  this->defer([this]() {
+    if (confirmed_.load()) return;
+    confirmation_switch_->turn_on();
+    if (!global_preferences->sync()) {
+      ESP_LOGE(TAG, "Could not persist telemetry confirmation");
+      confirmation_switch_->turn_off();
+      return;
+    }
+    confirmed_.store(true);
+    this->update_permission_();
+  });
+  request->send(200);
+}
+
+void UsageTelemetry::update_permission_() {
+  const bool enabled = telemetry_permitted(usage_switch_->has_state(), usage_switch_->state,
+                                           confirmation_switch_->has_state(),
+                                           confirmation_switch_->state && confirmed_.load());
+  if (enabled != enabled_.load()) this->set_enabled_(enabled);
 }
 
 void UsageTelemetry::set_enabled_(bool enabled) {
@@ -147,7 +186,8 @@ bool UsageTelemetry::build_payload_() {
       heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
       loop_time_ms_, sensor_value(internal_temperature_), sensor_value(wifi_signal_),
       sensor_value(hardware_major_), sensor_value(hardware_minor_), sensor_value(hardware_batch_),
-      sensor_value(hardware_serial_)};
+      sensor_value(hardware_serial_), openquatt_connected_ != nullptr && openquatt_connected_->has_state(),
+      openquatt_connected_ != nullptr && openquatt_connected_->state};
   if (!build_telemetry_payload(snapshot, payload_)) {
     ESP_LOGE(TAG, "Could not build telemetry payload");
     return false;

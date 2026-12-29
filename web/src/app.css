@@ -36,7 +36,22 @@
 body { margin: 0; background: linear-gradient(180deg, var(--background), var(--background-end)); background-attachment: fixed; color: var(--text); }
 [hidden] { display: none !important; }
 #openchill { max-width: 1200px; margin: auto; padding: 2rem 1.5rem 4rem; }
-#openchill .topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+#openchill .loading-backdrop { position: fixed; inset: 0; z-index: 1200; display: flex; align-items: center; justify-content: center; padding: 1.5rem; background: rgba(15, 23, 42, .42); backdrop-filter: blur(8px); overflow-y: auto; }
+#openchill .loading-dialog { box-sizing: border-box; width: min(100%, 620px); border: 1px solid var(--line); border-radius: 1.25rem; background: var(--card); box-shadow: 0 24px 80px #0f17242e; padding: 1.5rem; }
+#openchill .loading-kicker { color: var(--accent); font-size: .75rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin: 0 0 .4rem; }
+#openchill .loading-dialog h1 { font-size: 1.4rem; margin: 0 0 .75rem; }
+#openchill .loading-dialog > p:not(.loading-kicker) { color: var(--muted); line-height: 1.6; margin: 0 0 1rem; }
+#openchill .loading-dialog .error, #openchill #confirmation-load-error { color: var(--danger); }
+#openchill .confirmation-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+#openchill .confirmation-actions button:disabled { cursor: not-allowed; opacity: .6; }
+#openchill .loading-status { display: flex; align-items: center; gap: .9rem; padding: 1rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--panel); }
+#openchill .loading-status strong, #openchill .loading-status div span { display: block; }
+#openchill .loading-status div span { color: var(--muted); line-height: 1.4; margin-top: .2rem; }
+#openchill .loading-spinner { width: 26px; height: 26px; flex: 0 0 auto; border: 3px solid #ea580c38; border-top-color: var(--accent-bright); border-radius: 50%; animation: loading-spin .9s linear infinite; }
+@keyframes loading-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #openchill .loading-spinner { animation: none; } }
+#openchill .topbar { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; }
+#openchill .topbar-actions { display: flex; align-items: stretch; gap: .5rem; margin-left: auto; }
 #openchill .brand strong { font-size: clamp(2rem, 5vw, 2.5rem); font-weight: 750; line-height: 1.1; letter-spacing: -.055em; }
 #openchill .brand strong span { color: var(--accent-bright); }
 #openchill .subtitle { color: var(--muted); line-height: 1.5; margin: 1rem 0 0; }
@@ -44,6 +59,9 @@ body { margin: 0; background: linear-gradient(180deg, var(--background), var(--b
 #openchill button:hover { border-color: var(--accent); color: var(--accent); }
 #openchill button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 #openchill #theme { flex: none; }
+#openchill #surface { display: grid; place-items: center; padding: .6rem; }
+#openchill #surface svg { display: block; width: 1.4rem; height: 1.4rem; fill: #000; }
+:root[data-openchill-theme="dark"] #openchill #surface svg { fill: #fff; }
 #openchill .heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 2rem 0 1.5rem; }
 #openchill .tabs { display: flex; flex-wrap: wrap; gap: 1.5rem; }
 #openchill .tab { color: var(--muted); background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; font-size: .95rem; margin-bottom: -1px; padding: .7rem 0 .85rem; }

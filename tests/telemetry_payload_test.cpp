@@ -10,11 +10,20 @@ using esphome::openchill_usage_telemetry::build_telemetry_payload;
 using esphome::openchill_usage_telemetry::is_expected_ack;
 using esphome::openchill_usage_telemetry::retry_delay;
 using esphome::openchill_usage_telemetry::time_reached;
+using esphome::openchill_usage_telemetry::telemetry_permitted;
+
+constexpr bool permission_cases() {
+  for (int mask = 0; mask < 16; ++mask) {
+    if (telemetry_permitted(mask & 1, mask & 2, mask & 4, mask & 8) != (mask == 15)) return false;
+  }
+  return true;
+}
+static_assert(permission_cases(), "Telemetry requires a known, enabled switch and confirmed choice");
 
 int main() {
   TelemetrySnapshot s{
       "installation", "message", "0.4.8", "software", true, 1797852849, 3704,
-      111347, 40060, 57344, 5019696, 131, 37.1f, -53, 1, 0, 2, 42,
+      111347, 40060, 57344, 5019696, 131, 37.1f, -53, 1, 0, 2, 42, true, true,
   };
   std::string payload;
   assert(build_telemetry_payload(s, payload));
@@ -23,7 +32,15 @@ int main() {
          "\"timestamp_s\":1797852849,\"uptime_s\":3704,\"heap_free_b\":111347,\"heap_min_free_b\":40060,"
          "\"heap_largest_block_b\":57344,\"psram_free_b\":5019696,\"loop_time_ms\":131,"
          "\"esp_internal_temp_c\":37.1,\"wifi_rssi_dbm\":-53.0,\"reset_reason\":\"software\","
-         "\"hardware_revision\":\"1.0 (batch 2)\",\"hardware_serial\":42}");
+         "\"hardware_revision\":\"1.0 (batch 2)\",\"hardware_serial\":42,\"openquatt_connected\":true}");
+
+  s.openquatt_connected = false;
+  assert(build_telemetry_payload(s, payload));
+  assert(payload.find("\"openquatt_connected\":false") != std::string::npos);
+  s.openquatt_connected_valid = false;
+  s.openquatt_connected = true;
+  assert(build_telemetry_payload(s, payload));
+  assert(payload.find("\"openquatt_connected\":null") != std::string::npos);
 
   const float missing = std::numeric_limits<float>::quiet_NaN();
   s.time_valid = false;

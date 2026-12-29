@@ -7,6 +7,7 @@ external_components:
 
 sensor:
   - platform: efuse_reader
+    block: 3
     fields:
       - id: hardware_major
         start_bit: 0

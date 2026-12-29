@@ -28,6 +28,8 @@ struct TelemetrySnapshot {
   float hardware_minor;
   float hardware_batch;
   float hardware_serial;
+  bool openquatt_connected_valid;
+  bool openquatt_connected;
 };
 
 inline void append_string(std::string &output, const std::string &value) {
@@ -103,6 +105,8 @@ inline bool build_telemetry_payload(const TelemetrySnapshot &s, std::string &out
     result += std::to_string(unsigned(s.hardware_serial));
   else
     result += "null";
+  result += ",\"openquatt_connected\":";
+  result += s.openquatt_connected_valid ? (s.openquatt_connected ? "true" : "false") : "null";
   result += '}';
   if (result.size() > 1024) return false;
   output = std::move(result);

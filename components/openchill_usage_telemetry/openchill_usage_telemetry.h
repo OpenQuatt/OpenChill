@@ -38,6 +38,12 @@ class UsageTelemetry : public Component, public AsyncWebHandler {
   void set_hardware_batch(sensor::Sensor *value) { hardware_batch_ = value; }
   void set_hardware_serial(sensor::Sensor *value) { hardware_serial_ = value; }
   void set_openquatt_connected(binary_sensor::BinarySensor *value) { openquatt_connected_ = value; }
+  bool apply_link_configuration(uint32_t session, uint32_t revision, uint8_t usage, uint8_t id_action,
+                                const uint8_t *id);
+  uint32_t link_configuration_ack(uint32_t session) const {
+    return session == link_configuration_session_ ? link_configuration_revision_ : 0;
+  }
+  uint8_t link_usage_state() const;
 
   void setup() override;
   void loop() override;
@@ -82,6 +88,14 @@ class UsageTelemetry : public Component, public AsyncWebHandler {
   float loop_time_ms_{std::numeric_limits<float>::quiet_NaN()};
   std::array<uint8_t, 16> id_bytes_{};
   ESPPreferenceObject id_preference_;
+  ESPPreferenceObject linked_id_preference_;
+  std::array<uint8_t, 16> linked_id_bytes_{};
+  std::string linked_installation_id_;
+  uint32_t link_configuration_session_{0};
+  uint32_t link_configuration_revision_{0};
+  uint32_t link_applied_session_{0};
+  uint32_t link_applied_revision_{0};
+  bool configuration_blocked_{false};
   bool id_loaded_{false};
   bool id_persisted_{false};
   std::string installation_id_;

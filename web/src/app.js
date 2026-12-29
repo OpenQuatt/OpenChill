@@ -83,7 +83,7 @@ root.innerHTML = `
             <div>
               <h4>▥ &nbsp;Gegevens</h4>
               <dl class="sharing-list">
-                <dt>Installatie</dt><dd>Een willekeurig installatie-ID</dd>
+                <dt>Installatie</dt><dd>Een willekeurig OpenChill-installatie-ID en, indien ontvangen, het installatie-ID van de gekoppelde OpenQuatt</dd>
                 <dt>Hardware</dt><dd>Revisie, batch en serienummer</dd>
                 <dt>Software</dt><dd>Firmwareversie, bericht-ID, tijdstip, uptime en herstartreden</dd>
                 <dt>Diagnose</dt><dd>Loopduur, chiptemperatuur, geheugen, wifi-signaalsterkte en verbinding met OpenQuatt</dd>
@@ -97,6 +97,7 @@ root.innerHTML = `
           </div>
           <details class="sharing-example"><summary>Voorbeeld van het verzonden bericht (JSON)</summary><pre>{
   "installation_id": "12345678-1234-4123-8123-123456789abc",
+  "openquatt_installation_id": "87654321-4321-4321-8321-cba987654321",
   "message_id": "12345678-1234-4123-8123-123456789def",
   "firmware_version": "0.4.8",
   "timestamp_s": 1797852849,

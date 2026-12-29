@@ -25,6 +25,7 @@ class TelemetryConfigTest(unittest.TestCase):
             "usage_switch": "test_switch",
             "confirmation_switch": "test_confirmation",
             "clock": "test_clock",
+            "openquatt_connected": "test_openquatt_connected",
             **{name: "test_" + name for name in component.SENSORS},
         }
 
@@ -47,6 +48,13 @@ class TelemetryConfigTest(unittest.TestCase):
 
     def test_confirmation_switch_is_required(self):
         del self.config["confirmation_switch"]
+        with self.assertRaises(cv.Invalid):
+            component.CONFIG_SCHEMA(self.config)
+
+    def test_openquatt_connected_requires_binary_sensor(self):
+        config = component.CONFIG_SCHEMA(self.config)
+        self.assertEqual(config["openquatt_connected"].type, component.binary_sensor.BinarySensor)
+        del self.config["openquatt_connected"]
         with self.assertRaises(cv.Invalid):
             component.CONFIG_SCHEMA(self.config)
 

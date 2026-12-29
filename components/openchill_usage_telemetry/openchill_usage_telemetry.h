@@ -8,6 +8,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "mqtt_client.h"
+#include "esphome/components/binary_sensor/binary_sensor.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/switch/switch.h"
 #include "esphome/components/time/real_time_clock.h"
@@ -36,6 +37,7 @@ class UsageTelemetry : public Component, public AsyncWebHandler {
   void set_hardware_minor(sensor::Sensor *value) { hardware_minor_ = value; }
   void set_hardware_batch(sensor::Sensor *value) { hardware_batch_ = value; }
   void set_hardware_serial(sensor::Sensor *value) { hardware_serial_ = value; }
+  void set_openquatt_connected(binary_sensor::BinarySensor *value) { openquatt_connected_ = value; }
 
   void setup() override;
   void loop() override;
@@ -73,6 +75,7 @@ class UsageTelemetry : public Component, public AsyncWebHandler {
   sensor::Sensor *hardware_minor_{nullptr};
   sensor::Sensor *hardware_batch_{nullptr};
   sensor::Sensor *hardware_serial_{nullptr};
+  binary_sensor::BinarySensor *openquatt_connected_{nullptr};
 
   uint32_t last_loop_timetag_{0};
   uint32_t max_loop_time_{0};

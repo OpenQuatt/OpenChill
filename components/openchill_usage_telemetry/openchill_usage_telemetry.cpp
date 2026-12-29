@@ -186,7 +186,8 @@ bool UsageTelemetry::build_payload_() {
       heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
       loop_time_ms_, sensor_value(internal_temperature_), sensor_value(wifi_signal_),
       sensor_value(hardware_major_), sensor_value(hardware_minor_), sensor_value(hardware_batch_),
-      sensor_value(hardware_serial_)};
+      sensor_value(hardware_serial_), openquatt_connected_ != nullptr && openquatt_connected_->has_state(),
+      openquatt_connected_ != nullptr && openquatt_connected_->state};
   if (!build_telemetry_payload(snapshot, payload_)) {
     ESP_LOGE(TAG, "Could not build telemetry payload");
     return false;

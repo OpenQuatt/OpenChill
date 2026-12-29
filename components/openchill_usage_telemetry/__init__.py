@@ -1,6 +1,6 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import psram, sensor, socket, switch, time, web_server_base
+from esphome.components import binary_sensor, psram, sensor, socket, switch, time, web_server_base
 from esphome.components.esp32 import (
     add_idf_component,
     add_idf_sdkconfig_option,
@@ -18,6 +18,7 @@ CONF_INTERVAL = "interval"
 CONF_USAGE_SWITCH = "usage_switch"
 CONF_CONFIRMATION_SWITCH = "confirmation_switch"
 CONF_CLOCK = "clock"
+CONF_OPENQUATT_CONNECTED = "openquatt_connected"
 SENSORS = (
     "internal_temperature",
     "wifi_signal",
@@ -55,6 +56,7 @@ CONFIG_SCHEMA = cv.All(
                 web_server_base.WebServerBase
             ),
             cv.Required(CONF_CLOCK): cv.use_id(time.RealTimeClock),
+            cv.Required(CONF_OPENQUATT_CONNECTED): cv.use_id(binary_sensor.BinarySensor),
             **{cv.Required(name): cv.use_id(sensor.Sensor) for name in SENSORS},
         }
     ).extend(cv.COMPONENT_SCHEMA),
@@ -77,5 +79,5 @@ async def to_code(config):
         cg.add(getattr(var, f"set_{key}")(config[key]))
     cg.add(var.set_interval(config[CONF_INTERVAL].total_milliseconds))
     cg.add(var.set_web_server_base(await cg.get_variable(config[web_server_base.CONF_WEB_SERVER_BASE_ID])))
-    for key in (CONF_USAGE_SWITCH, CONF_CONFIRMATION_SWITCH, CONF_CLOCK, *SENSORS):
+    for key in (CONF_USAGE_SWITCH, CONF_CONFIRMATION_SWITCH, CONF_CLOCK, CONF_OPENQUATT_CONNECTED, *SENSORS):
         cg.add(getattr(var, f"set_{key}")(await cg.get_variable(config[key])))

@@ -84,7 +84,7 @@ root.innerHTML = `
                 <dt>Installatie</dt><dd>Een willekeurig installatie-ID</dd>
                 <dt>Hardware</dt><dd>Revisie, batch en serienummer</dd>
                 <dt>Software</dt><dd>Firmwareversie, bericht-ID, tijdstip, uptime en herstartreden</dd>
-                <dt>Diagnose</dt><dd>Loopduur, chiptemperatuur, geheugen en wifi-signaalsterkte</dd>
+                <dt>Diagnose</dt><dd>Loopduur, chiptemperatuur, geheugen, wifi-signaalsterkte en verbinding met OpenQuatt</dd>
               </dl>
             </div>
             <div class="sharing-aside">

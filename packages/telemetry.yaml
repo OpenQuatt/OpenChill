@@ -41,3 +41,4 @@ openchill_usage_telemetry:
   hardware_minor: hardware_minor
   hardware_batch: hardware_batch
   hardware_serial: hardware_serial
+  openquatt_connected: openquatt_linked
